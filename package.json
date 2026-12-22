@@ -1,0 +1,40 @@
+{
+  "name": "dashbear-plugin-diagram",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "bin": {
+    "dashbear-diagram": "./dist/cli/main.js",
+    "dashbear-plugin-diagram": "./dist/standalone/cli.js"
+  },
+  "scripts": {
+    "build:server": "tsc -p tsconfig.json && node scripts/catalog.mjs",
+    "build:ui": "node scripts/ui.mjs",
+    "typecheck:ui":"tsc --noEmit -p tsconfig.ui.json",
+    "test:e2e":"python -B -X utf8 tests/e2e.py",
+    "build": "npm run build:server && npm run build:ui",
+    "start": "node dist/standalone/cli.js",
+    "test": "node --test tests/*.test.mjs",
+    "diagram": "node dist/cli/main.js"
+  },
+  "dependencies": {
+    "@dashbear/plugin-sdk": "file:vendor/dashbear-plugin-sdk-0.3.0.tgz",
+    "@modelcontextprotocol/server": "2.4.0",
+    "saxes": "6.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "lucide-react": "^0.577.0",
+    "prettier": "3.6.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "7.0.2",
+    "vite": "^6.4.3"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "diagram",
+  "displayName": "绘图台",
+  "standaloneName": "绘图台",
+  "version": "0.1.0",
+  "description": "论文结构图与流程图工作台，管理可编辑源图、变体和视觉体检。",
+  "workspaceDir": "diagrams",
+  "expert": {
+    "name": "绘图专家",
+    "description": "梳理结构、绘制科研图示，交付可编辑源图。",
+    "icon": "diagram.png",
+    "instructions": "diagram.md"
+  },
+  "entry": "./dist/plugin.js",
+  "uiIcon": "workflow",
+  "layer1": {
+    "title": "绘图台（diagram）",
+    "coverage": "论文结构图、机制图、流程图的绘制、变体管理与质量体检。",
+    "triggerScenarios": [
+      "论文配图",
+      "draw.io 绘图",
+      "图示精修与体检"
+    ],
+    "assetLocation": "<课题工作区>/diagrams/",
+    "bootstrapTool": "diagram_get_guidance",
+    "tools": [
+      "diagram_get_guidance"
+    ]
+  },
+  "cli": {
+    "executable": "dashbear-diagram",
+    "catalog": "./dist/cli/catalog.json"
+  },
+  "ui": {
+    "mode": "iframe",
+    "type": "iframe",
+    "distDir": "./dist-ui",
+    "entryHtml": "index.html",
+    "embedQuery": "?mode=embedded"
+  },
+  "standalone": {
+    "label": "绘图台独立版",
+    "cliEntry": "./dist/standalone/cli.js",
+    "defaultPort": 46210,
+    "healthPath": "/health",
+    "switchWorkspacePath": "/api/workspace"
+  },
+  "overview": {
+    "action": "overview.summary"
+  },
+  "installer": "./scripts/setup.mjs"
+}

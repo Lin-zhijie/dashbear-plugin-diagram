@@ -1,0 +1,457 @@
+import fs from "node:fs/promises";
+import { z } from "zod";
+import {
+  atomic,
+  hash,
+  json,
+  locked,
+  read,
+  segment,
+  within,
+} from "../core/storage.js";
+import { checkXml } from "../core/diagram-check.js";
+import { getPalette, palettes } from "../core/palettes.js";
+import { nextFor, protectedNext } from "./next.js";
+
+export const kind = z.enum([
+  "architecture",
+  "pipeline",
+  "comparison",
+  "mechanism",
+  "hardware-timeline",
+  "other",
+]);
+const meta = z
+  .object({
+    key: z.string(),
+    title: z.string(),
+    diagramType: kind,
+    palette: z.string(),
+    note: z.string(),
+    chapter: z.string().optional(),
+    renderedFormats: z.record(z.string(), z.string()).optional(),
+    previewFromSha256: z.string().optional(),
+    editedBy: z.enum(["human", "ai"]),
+    contentSha256: z.string(),
+    history: z.array(z.record(z.string(), z.unknown())),
+    updatedAt: z.string(),
+  })
+  .passthrough();
+const groupsSchema = z.array(
+  z.object({
+    name: z.string(),
+    keys: z.array(z.string()),
+    diagramType: kind.optional(),
+  }),
+);
+type Args = {
+  file?: string;
+  key?: string;
+  title?: string;
+  diagramType?: z.infer<typeof kind>;
+  note?: string;
+  chapter?: string;
+  group?: string;
+  palette?: string;
+  query?: string;
+  name?: string;
+  variant?: string;
+  xml?: string;
+  force?: boolean;
+  expect?: string;
+};
+const required = (s: string | undefined) => {
+  if (!s) throw Error("缺少必需参数");
+  return s;
+};
+const optionalDir = async (file: string) =>
+  fs.readdir(file, { withFileTypes: true }).catch((e) => {
+    if (e.code === "ENOENT") return [];
+    throw e;
+  });
+const products = ["thumb.png", "exports/figure.svg", "exports/figure.pdf"];
+const mutations = new Set([
+  "create",
+  "add",
+  "import",
+  "update",
+  "save",
+  "new",
+  "adopt",
+  "sync",
+  "annotate",
+  "variant add",
+  "variant promote",
+  "group create",
+  "group add",
+  "group remove",
+  "palette set",
+]);
+
+// CLI 和两种 UI 只在输入层分流。工作区始终来自调用范围，不采用桥接载荷中的路径。
+export async function library(
+  root: string,
+  action: string,
+  input: Args = {},
+): Promise<unknown> {
+  const file = (...p: string[]) => within(root, "diagrams", ...p);
+  const item = (key: string, ...p: string[]) =>
+    file("items", segment(key), ...p);
+  const key = input.key ? segment(input.key) : "";
+  const write = mutations.has(action);
+  async function execute() {
+    const groupFile = await file("groups.json"),
+      paletteFile = await file("palettes.json");
+    const groupRaw = await read(groupFile),
+      paletteRaw = await read(paletteFile);
+    const groups = groupsSchema.parse(JSON.parse(groupRaw ?? "[]"));
+    const current: string = paletteRaw
+      ? JSON.parse(paletteRaw).active
+      : palettes[0].id;
+    getPalette(current);
+    const members = (r: z.infer<typeof meta>) =>
+      groups
+        .filter((g) =>
+          g.diagramType
+            ? g.diagramType === r.diagramType
+            : g.keys.includes(r.key),
+        )
+        .map((g) => g.name);
+    async function state(k: string) {
+      const rf = await item(k, "record.json"),
+        xf = await item(k, "diagram.drawio");
+      const raw = await read(rf),
+        xml = await read(xf);
+      const record = raw === null ? null : meta.parse(JSON.parse(raw));
+      if (record && record.key !== k) throw Error("目录与记录 key 不符 " + k);
+      if ((xml === null) !== (record === null))
+        throw Error("源图与记录不完整，拒绝覆盖 " + k);
+      const actual = xml === null ? null : hash(xml);
+      return {
+        rf,
+        xf,
+        raw,
+        record,
+        xml,
+        actual,
+        protected:
+          !!record &&
+          (record.editedBy === "human" || record.contentSha256 !== actual),
+      };
+    }
+    async function list() {
+      const result = [];
+      for (const d of await optionalDir(await file("items"))) {
+        if (d.isSymbolicLink()) throw Error("拒绝符号链接 " + d.name);
+        if (!d.isDirectory()) continue;
+        const s = await state(d.name);
+        if (!s.record) continue;
+        const missing: string[] = [],
+          stale: string[] = [];
+        for (const rel of products) {
+          const st = await fs
+            .stat(await item(d.name, ...rel.split("/")))
+            .catch((e) => {
+              if (e.code !== "ENOENT") throw e;
+            });
+          if (!st?.isFile()) missing.push(rel);
+          else if (
+            s.record.renderedFormats?.[rel.split(".").at(-1)!] !== s.actual
+          )
+            stale.push(rel);
+        }
+        // 已导出的高清 PNG 仍可直接使用。保存预览与正式导出分别判断是否过期。
+        let previewFile: "thumb.png" | "preview.png" | null = null;
+        if (!missing.includes("thumb.png") && !stale.includes("thumb.png")) {
+          previewFile = "thumb.png";
+        } else if (s.record.previewFromSha256 === s.actual) {
+          const preview = await fs
+            .stat(await item(d.name, "preview.png"))
+            .catch((e) => {
+              if (e.code !== "ENOENT") throw e;
+            });
+          if (preview?.isFile()) previewFile = "preview.png";
+        }
+        result.push({
+          ...s.record,
+          previewFile,
+          actualSha256: s.actual,
+          protected: s.protected,
+          groups: members(s.record),
+          missing,
+          stale,
+          variantCount: (
+            await optionalDir(await item(d.name, "variants"))
+          ).filter((v) => v.isFile() && v.name.endsWith(".drawio")).length,
+        });
+      }
+      return result;
+    }
+    async function sync() {
+      const rows = await list();
+      const index = await file("README.md");
+      const content = [
+        "# 课题图示索引",
+        "",
+        "供论文作者定位可编辑源图。按 items 目录扫描生成，修改记录后用 dashbear-diagram sync 刷新。",
+        "",
+        "| 图示 | 类型 | 保护 |",
+        "|---|---|---|",
+        ...rows.map(
+          (r) =>
+            "| [" +
+            r.title.replace(/[\r\n\[\]|<>]/g, " ") +
+            "](items/" +
+            encodeURIComponent(r.key) +
+            "/diagram.drawio) | " +
+            r.diagramType +
+            " | " +
+            (r.protected ? "已保护" : "AI") +
+            " |",
+        ),
+        "",
+        "本表可重建。源图与记录保存在各自目录，缩略图和导出件可以再生成。",
+        "",
+      ].join("\n");
+      await atomic(index, content, await read(index));
+      return { count: rows.length, changed: rows.find((r) => r.key === key) };
+    }
+    if (action === "palette list") return { active: current, palettes };
+    if (action === "palette show") return getPalette(input.palette ?? current);
+    if (action === "palette set") getPalette(required(input.palette));
+    if (action === "group list") {
+      const rows = await list();
+      return {
+        groups: groups.map((g) => ({
+          ...g,
+          keys: rows.filter((r) => r.groups.includes(g.name)).map((r) => r.key),
+        })),
+      };
+    }
+    if (action === "group create") {
+      const name = segment(required(input.group));
+      if (groups.some((g) => g.name === name)) throw Error("分组已存在");
+      groups.push({ name, keys: [], diagramType: input.diagramType });
+    }
+    if (
+      ["list", "find", "overview.summary", "check", "show"].includes(action)
+    ) {
+      const rows = await list();
+      const distribution = Object.fromEntries(
+        kind.options.map((t) => [
+          t,
+          rows.filter((r) => r.diagramType === t).length,
+        ]),
+      );
+      if (action === "overview.summary")
+        return {
+          title: "绘图台",
+          metrics: [
+            { label: "图示", value: rows.length },
+            { label: "受保护", value: rows.filter((r) => r.protected).length },
+            {
+              label: "待补导出",
+              value: rows.filter((r) => r.missing.length || r.stale.length)
+                .length,
+            },
+          ],
+        };
+      const items = rows.filter(
+        (r) =>
+          (!key || key === r.key) &&
+          (!input.group || r.groups.includes(input.group)) &&
+          (!input.diagramType || r.diagramType === input.diagramType) &&
+          (!input.query ||
+            [r.key, r.title, r.note]
+              .join(" ")
+              .toLowerCase()
+              .includes(input.query.toLowerCase())),
+      );
+      if (key && !items.length) throw Error("图示不存在 " + key);
+      if (action === "list" || action === "find")
+        return { items, distribution };
+      const results = [];
+      for (const row of items) {
+        const xml = (await state(row.key)).xml!;
+        // 其他编辑器可能写入压缩或损坏的 XML。体检应给出该图事实，其他页面仍可继续查看。
+        let check, tip;
+        try {
+          check = checkXml(xml, row.palette);
+          tip = nextFor(
+            root,
+            row.key,
+            check,
+            [...row.missing, ...row.stale],
+            row.groups,
+            groups.filter((g) => !g.diagramType).map((g) => g.name),
+          );
+        } catch (e) {
+          check = { valid: false, error: (e as Error).message };
+          tip = { next: "dashbear-diagram guide entry drawio-xml-craft" };
+        }
+        results.push({
+          ...row,
+          ...(action === "show" ? { xml } : {}),
+          check,
+          ...tip,
+        });
+      }
+      return key
+        ? { ...results[0], distribution }
+        : { items: results, distribution };
+    }
+    if (action === "variant list") {
+      const files = await optionalDir(await item(key, "variants"));
+      return {
+        variants: files
+          .filter((f) => f.isFile() && f.name.endsWith(".drawio"))
+          .map((f) => f.name.slice(0, -7)),
+      };
+    }
+    if (!write) throw Error("不支持的操作 " + action);
+    const setGroup = (name: string, k: string, remove = false) => {
+      const g = groups.find((x) => x.name === name);
+      if (!g || g.diagramType) throw Error("需要已存在的普通组 " + name);
+      g.keys = g.keys.filter((v) => v !== k);
+      if (!remove) g.keys.push(k);
+    };
+    let receipt: Record<string, unknown> = {};
+    let quality: ReturnType<typeof checkXml> | undefined;
+    if (!["group create", "sync", "palette set"].includes(action)) {
+      const s = await state(required(key));
+      const creating = ["create", "add", "import", "new"].includes(action);
+      if (action === "new" && s.record) throw Error("图示标识已存在");
+      if (!s.record && !creating) throw Error("图示不存在 " + key);
+      if (input.expect !== undefined && input.expect !== s.actual)
+        throw Error("源图已变化，请重新加载");
+      if (action === "group add" || action === "group remove")
+        setGroup(required(input.group), key, action === "group remove");
+      else if (action === "annotate") {
+        const updated = {
+          ...s.record!,
+          ...Object.fromEntries(
+            Object.entries(input).filter(
+              ([k, v]) =>
+                ["title", "note", "chapter", "diagramType", "palette"].includes(
+                  k,
+                ) && v !== undefined,
+            ),
+          ),
+          updatedAt: new Date().toISOString(),
+        };
+        getPalette(updated.palette);
+        await atomic(s.rf, json(updated), s.raw);
+      } else {
+        const variantPath = (name: string) =>
+          item(key, "variants", segment(name) + ".drawio");
+        const xml =
+          action === "variant promote" || action === "adopt"
+            ? required(
+                (await read(await variantPath(required(input.name)))) ??
+                  undefined,
+              )
+            : required(input.xml);
+        quality = checkXml(xml, input.palette ?? s.record?.palette ?? current);
+        const variant =
+          action === "variant add" ? required(input.name) : input.variant;
+        if (variant) {
+          if (!s.record) throw Error("请先创建源图");
+          if (/^backup-/i.test(variant)) throw Error("backup- 为系统保留前缀");
+          await atomic(await variantPath(variant), xml, null);
+          return {
+            key,
+            variant,
+            path: "diagrams/items/" + key + "/variants/" + variant + ".drawio",
+          };
+        }
+        // 只有编辑器专用动作可标为人工保存，要求携带读取时的实际哈希。
+        const human = ["save", "new", "adopt"].includes(action);
+        if (human && action !== "new" && !input.expect)
+          throw Error("人工保存必须提供 expect 哈希");
+        if (!human && s.record && (creating || s.protected) && !input.force) {
+          const next = protectedNext(
+            root,
+            key,
+            input.file === "inline" ? undefined : input.file,
+          );
+          throw Object.assign(
+            Error(
+              "源图已存在、人工精修或磁盘已变，拒绝覆盖。请另存变体 " + next,
+            ),
+            { next },
+          );
+        }
+        const now = new Date().toISOString(),
+          history = s.record?.history.slice() ?? [];
+        const record = meta.parse({
+          ...(s.record ?? {}),
+          key,
+          title: input.title ?? s.record?.title ?? key,
+          diagramType: input.diagramType ?? s.record?.diagramType ?? "other",
+          note: input.note ?? s.record?.note ?? "",
+          chapter: input.chapter ?? s.record?.chapter ?? "",
+          palette: getPalette(input.palette ?? s.record?.palette ?? current).id,
+          editedBy: human ? "human" : "ai",
+          contentSha256: hash(xml),
+          updatedAt: now,
+          history,
+        });
+        if (input.group) setGroup(input.group, key);
+        await fs.mkdir(await item(key, "variants"), { recursive: true });
+        await fs.mkdir(await item(key, "exports"), { recursive: true });
+        if (s.xml !== null && (input.force || human)) {
+          const backup = "backup-" + now.replace(/[:.]/g, "-");
+          await atomic(await variantPath(backup), s.xml, null);
+          record.history.push({
+            at: now,
+            backup: "variants/" + backup + ".drawio",
+            contentSha256: s.actual,
+            editedBy: s.record?.editedBy,
+          });
+          // 先持久化备份指针，主文件若在两次写入间中断，哈希不符会触发保护。
+          const saved = json({ ...s.record, history: record.history });
+          await atomic(s.rf, saved, s.raw);
+          s.raw = saved;
+        }
+        await atomic(s.xf, xml, s.xml);
+        await atomic(s.rf, json(record), s.raw);
+        receipt = {
+          key,
+          record,
+          path: "diagrams/items/" + key + "/diagram.drawio",
+        };
+      }
+    }
+    if (groupRaw === null || action.startsWith("group ") || input.group)
+      await atomic(groupFile, json(groups), groupRaw);
+    if (paletteRaw === null || action === "palette set")
+      await atomic(
+        paletteFile,
+        json({
+          active: action === "palette set" ? input.palette : current,
+          palettes,
+        }),
+        paletteRaw,
+      );
+    const { count, changed } = await sync();
+    const tip =
+      quality && changed
+        ? nextFor(
+            root,
+            key,
+            quality,
+            [...changed.missing, ...changed.stale],
+            changed.groups,
+            groups.filter((g) => !g.diagramType).map((g) => g.name),
+          )
+        : {};
+    return {
+      ...receipt,
+      count,
+      ...tip,
+      ...(action.startsWith("group ") ? { groups } : {}),
+      ...(action === "palette set" ? { active: input.palette } : {}),
+    };
+  }
+  return write ? locked(await file(".diagram.lock"), execute) : execute();
+}

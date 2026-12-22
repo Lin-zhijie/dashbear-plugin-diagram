@@ -1,0 +1,806 @@
+import React, { useEffect, useState, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  FolderOpen,
+  FolderPlus,
+  Layers,
+  LayoutGrid,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Workflow,
+  X,
+  List,
+  ArrowDownAZ,
+  Upload,
+  Download,
+  PanelLeft,
+  PanelRight,
+  Boxes,
+  Network,
+  GitCompare,
+  Route,
+  ChartGantt,
+  Shapes,
+  Clock,
+  ImageOff,
+  GitBranch,
+  HardDrive,
+  Images,
+} from "lucide-react";
+import {
+  embedded,
+  ready,
+  invoke,
+  switchRoot,
+  labels,
+  type Palette,
+  type Row,
+} from "./bridge";
+import { Editor } from "./Editor";
+import { Drawer } from "./Drawer";
+import { ExportDialog, type ExportTarget } from "./ExportDialog";
+import {
+  Preview,
+  previewFile,
+  Swatch,
+  PalettePicker,
+  paletteName,
+  density,
+  example,
+  type Group,
+} from "./Figure";
+import "./style.css";
+
+type Draft = React.ComponentProps<typeof Editor>["draft"];
+const conditions: Record<string, (r: Row) => boolean> = {
+  缺少缩略图: (r) => !previewFile(r),
+  导出过期: (r) => !!r.stale.length,
+  人工精修: (r) => r.editedBy === "human",
+  含变体: (r) => r.variantCount > 0,
+};
+
+const icons = [Network, Workflow, GitCompare, Route, ChartGantt, Shapes];
+function TreeSection({
+  label,
+  children,
+  action,
+}: {
+  label: string;
+  children: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  const [open, toggle] = useState(true);
+  return (
+    <section>
+      <div className="rail">
+        <button aria-expanded={open} onClick={() => toggle(!open)}>
+          {open ? <ChevronDown /> : <ChevronRight />}
+          {label}
+        </button>
+        {action}
+      </div>
+      {open && children}
+    </section>
+  );
+}
+function App() {
+  // 数据与视图状态分开保留，退出全屏编辑后恢复原筛选及滚动位置。
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [root, setRoot] = useState(""),
+    [version, setVersion] = useState(0);
+  const [rows, setRows] = useState<Row[]>([]),
+    [groups, setGroups] = useState<Group[]>([]),
+    [palettes, setPalettes] = useState<Palette[]>([]),
+    [active, setActive] = useState("");
+  const [group, setGroup] = useState(""),
+    [type, setType] = useState(""),
+    [palette, setPalette] = useState(""),
+    [state, setState] = useState(""),
+    [query, setQuery] = useState("");
+  const [key, setKey] = useState(""),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState(""),
+    [draft, setDraft] = useState<Draft>();
+  const [modal, setModal] = useState(""),
+    [showFilters, setShowFilters] = useState(() => window.innerWidth >= 920),
+    [list, setList] = useState(false),
+    [sort, setSort] = useState("title");
+  const file = useRef<HTMLInputElement>(null);
+  const [exportTarget, setExportTarget] = useState<ExportTarget>();
+  const gallery = useRef<HTMLElement>(null);
+  const pendingDetail = useRef<number>(undefined);
+  const cancelDetail = () => window.clearTimeout(pendingDetail.current);
+  useEffect(() => cancelDetail, []);
+  const lastScroll = useRef(0);
+  useEffect(() => {
+    if (!draft && gallery.current)
+      gallery.current.scrollTop = lastScroll.current;
+  }, [draft]);
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(""), 5000);
+    return () => clearTimeout(t);
+  }, [message]);
+  async function refresh() {
+    const [workspace, figures, folders, colors] = await Promise.all([
+      ready,
+      invoke<{ items: Row[] }>("diagram.check"),
+      invoke<{ groups: Group[] }>("group.list"),
+      invoke<{ palettes: Palette[]; active: string }>("palette.list"),
+    ]);
+    setLoadFailed(false);
+    setRoot(workspace);
+    setRows(figures.items);
+    setGroups(folders.groups);
+    setPalettes(colors.palettes);
+    setActive(colors.active);
+    setVersion(Date.now());
+  }
+  async function run(fn: () => Promise<unknown>, msg?: string) {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await fn();
+      if (msg) {
+        await refresh();
+        setMessage(msg);
+      }
+    } catch (e) {
+      if (!version) setLoadFailed(true);
+      if (msg) await refresh().catch(() => {});
+      setMessage(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    const update = () => void run(refresh);
+    update();
+    window.addEventListener("gallery-refresh", update);
+    return () => window.removeEventListener("gallery-refresh", update);
+  }, []);
+  const available = rows.filter(
+    (r) =>
+      (!group || r.groups.includes(group)) &&
+      (!type || r.diagramType === type) &&
+      (!palette || r.palette === palette) &&
+      (!state || conditions[state](r)) &&
+      [r.key, r.title, r.chapter, r.note]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+  );
+  available.sort((a, b) =>
+    sort === "recent"
+      ? b.updatedAt.localeCompare(a.updatedAt)
+      : (sort === "type"
+          ? labels[a.diagramType].localeCompare(labels[b.diagramType], "zh-CN")
+          : 0) || a.title.localeCompare(b.title, "zh-CN", { numeric: true }),
+  );
+  const current = available.find((r) => r.key === key);
+  const get = (id: string) => palettes.find((p) => p.id === id) ?? palettes[0];
+  function clear() {
+    setGroup("");
+    setType("");
+    setState("");
+    setPalette("");
+    setQuery("");
+  }
+  function edit(k: string) {
+    cancelDetail();
+    lastScroll.current = gallery.current?.scrollTop ?? 0;
+    void run(async () =>
+      setDraft(await invoke<Row>("diagram.show", { key: k })),
+    );
+  }
+  // 首次展开详情会改变列数。等双击结束再重排，避免第二击落在另一张图上。
+  function selectCard(event: React.MouseEvent<HTMLElement>, id: string) {
+    if ((event.target as Element).closest(".actions")) return;
+    if (!event.detail || current) setKey(id);
+    else pendingDetail.current = window.setTimeout(() => setKey(id), 300);
+  }
+  if (draft)
+    return (
+      <Editor
+        key={draft.palette}
+        draft={draft}
+        palettes={palettes}
+        change={setDraft}
+        palette={get(draft.palette)}
+        close={(saved) => {
+          if (saved) {
+            const created = !rows.some((r) => r.key === draft.key);
+            if (created) clear();
+            if (created || current) setKey(draft.key);
+          }
+          setDraft(undefined);
+          void run(refresh);
+        }}
+      />
+    );
+
+  // 使用新标识创建独立副本，不把用户本地路径或覆盖选项交给桥接层。
+  function add(source?: File) {
+    void run(
+      async () => {
+        if (
+          source &&
+          (!/\.drawio$/i.test(source.name) || source.size > 8 * 1024 * 1024)
+        )
+          throw Error("请选择 8 MiB 以内的 .drawio 文件");
+        const xml = source
+          ? new TextDecoder("utf-8", { fatal: true }).decode(
+              await source.arrayBuffer(),
+            )
+          : example(get(active));
+        const key = "fig-" + crypto.randomUUID().slice(0, 12);
+        await invoke(source ? "diagram.new" : "diagram.create", {
+          key,
+          title: source?.name.replace(/\.drawio$/i, "") || "双分支特征融合架构",
+          diagramType: source ? "other" : "architecture",
+          palette: active,
+          xml,
+        });
+        clear();
+        setKey(key);
+      },
+      source ? "已导入源图副本" : "已创建示例架构图",
+    );
+  }
+  const filters = [
+    group,
+    labels[type],
+    paletteName[palette],
+    state,
+    query,
+  ].filter(Boolean);
+  const pending = rows.filter((r) => r.missing.length || r.stale.length).length;
+  return (
+    <div className="app" onClickCapture={cancelDetail}>
+      {!embedded && (
+        <div className="topbar" inert={!!modal}>
+          <strong>
+            <Workflow />
+            绘图台
+          </strong>
+          <ChevronRight />
+          <button
+            className="workspace"
+            title={root}
+            onClick={() => setModal("切换工作区")}
+          >
+            <FolderOpen />
+            <span>{root.split(/[\\/]/).pop() || "工作区"}</span>
+            <ChevronDown />
+          </button>
+          <div className="space" />
+          <small>
+            <HardDrive />
+            本地工作区
+          </small>
+        </div>
+      )}
+      <header className="toolbar" inert={!!modal}>
+        <button
+          className="icon"
+          title="筛选栏"
+          aria-label="筛选栏"
+          aria-expanded={showFilters}
+          onClick={() => {
+            if (current && innerWidth <= 780) {
+              setKey("");
+              setShowFilters(true);
+            } else setShowFilters(!showFilters);
+          }}
+        >
+          <PanelLeft />
+        </button>
+        <label className="search">
+          <Search />
+          <input
+            type="search"
+            aria-label="搜索图示"
+            placeholder="搜索标题、章节或备注"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <div className="seg">
+          {[LayoutGrid, List].map((Icon, i) => (
+            <button
+              className="icon"
+              key={i}
+              title={i ? "列表" : "画廊"}
+              aria-label={i ? "列表视图" : "画廊视图"}
+              aria-pressed={list === !!i}
+              onClick={() => setList(!!i)}
+            >
+              <Icon />
+            </button>
+          ))}
+        </div>
+        <span className="picker sort">
+          <ArrowDownAZ />
+          <span>
+            {{ title: "标题", type: "图类型", recent: "最近更新" }[sort]}
+          </span>
+          <ChevronDown />
+          <select
+            aria-label="排序"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="title">标题</option>
+            <option value="recent">最近更新</option>
+            <option value="type">图类型</option>
+          </select>
+        </span>
+        <div className="space" />
+        {active && (
+          <PalettePicker
+            label="新图默认色板"
+            value={active}
+            palettes={palettes}
+            disabled={busy}
+            change={(id) =>
+              run(
+                () => invoke("palette.set", { palette: id }),
+                "已更新新图默认色板",
+              )
+            }
+          />
+        )}
+        <button
+          className="icon"
+          aria-label="刷新"
+          title="刷新画廊"
+          disabled={busy}
+          onClick={() => run(refresh)}
+        >
+          <RefreshCw className={busy ? "spin" : ""} />
+        </button>
+        <span className="divider" />
+        <input
+          type="file"
+          hidden
+          ref={file}
+          accept=".drawio"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) add(f);
+          }}
+        />
+        <button
+          className="icon"
+          title="导入 .drawio"
+          aria-label="导入图示"
+          disabled={!active || busy}
+          onClick={() => file.current?.click()}
+        >
+          <Upload />
+        </button>
+        <button
+          title="按格式补齐工作区内缺失或过期的导出件"
+          disabled={busy || !pending}
+          onClick={() => setExportTarget({ batch: rows })}
+        >
+          <Download />
+          批量导出{pending > 0 && <span>{pending}</span>}
+        </button>
+        <button
+          className="primary"
+          disabled={!active || busy}
+          onClick={() => setModal("新建图示")}
+        >
+          <Plus />
+          新建图示
+        </button>
+        <button
+          className="icon"
+          aria-label="图示详情"
+          title="图示详情"
+          aria-expanded={!!current}
+          disabled={!available.length}
+          onClick={() => setKey(current ? "" : available[0].key)}
+        >
+          <PanelRight />
+        </button>
+      </header>
+      <div inert={!!modal} className={"body " + (current ? "detail" : "")}>
+        {showFilters && (
+          <nav
+            aria-label="筛选图示"
+            onClick={(e) => {
+              if (
+                innerWidth <= 620 &&
+                (e.target as HTMLElement).closest(
+                  "nav>button,nav section>button",
+                )
+              )
+                setShowFilters(false);
+            }}
+          >
+            <button className={!filters.length ? "sel" : ""} onClick={clear}>
+              <Images />
+              全部图示<span>{rows.length}</span>
+            </button>
+            <TreeSection
+              label="分组"
+              action={
+                <button
+                  className="icon"
+                  title="新建分组"
+                  aria-label="新建分组"
+                  onClick={() => setModal("新建分组")}
+                >
+                  <FolderPlus />
+                </button>
+              }
+            >
+              {groups.map((g) => (
+                <button
+                  key={g.name}
+                  className={group === g.name ? "sel" : ""}
+                  onClick={() => setGroup(group === g.name ? "" : g.name)}
+                >
+                  {g.diagramType ? <Layers /> : <FolderOpen />}
+                  {g.name}
+                  <span>{g.keys.length}</span>
+                </button>
+              ))}
+              {!groups.length && (
+                <button onClick={() => setModal("新建分组")}>
+                  <Plus />
+                  新建分组
+                </button>
+              )}
+            </TreeSection>
+            <TreeSection label="图类型">
+              {Object.entries(labels).map(([id, v], i) => {
+                const Icon = icons[i] ?? Shapes;
+                return (
+                  <button
+                    key={id}
+                    className={type === id ? "sel" : ""}
+                    onClick={() => setType(type === id ? "" : id)}
+                  >
+                    <Icon />
+                    {v}
+                    <span>
+                      {rows.filter((r) => r.diagramType === id).length}
+                    </span>
+                  </button>
+                );
+              })}
+            </TreeSection>
+            <TreeSection label="色板">
+              {palettes.map((p) => (
+                <button
+                  key={p.id}
+                  className={palette === p.id ? "sel" : ""}
+                  onClick={() => setPalette(palette === p.id ? "" : p.id)}
+                >
+                  <Swatch palette={p} />
+                  {paletteName[p.id]}
+                  <span>{rows.filter((r) => r.palette === p.id).length}</span>
+                </button>
+              ))}
+            </TreeSection>
+            <TreeSection label="状态">
+              {Object.keys(conditions).map((name, i) => {
+                const Icon = [ImageOff, Clock, Pencil, GitBranch][i];
+                return (
+                  <button
+                    key={name}
+                    className={state === name ? "sel" : ""}
+                    onClick={() => setState(state === name ? "" : name)}
+                  >
+                    <Icon />
+                    {name}
+                    <span>{rows.filter(conditions[name]).length}</span>
+                  </button>
+                );
+              })}
+            </TreeSection>
+          </nav>
+        )}
+        <main ref={gallery}>
+          {rows.length > 0 && (
+            <div className="rail gallery-title">
+              <h1>
+                {list ? "图示列表" : "图示画廊"}{" "}
+                <small>{available.length}</small>
+              </h1>
+              {!!filters.length && (
+                <button onClick={clear}>
+                  {filters.join(" / ")} <X />
+                </button>
+              )}
+            </div>
+          )}
+          {!version && (busy || !loadFailed) ? (
+            <div role="status" className="empty">
+              <LoaderCircle className="spin" />
+              正在读取工作区…
+            </div>
+          ) : !version ? (
+            <div className="empty">
+              工作区读取失败<button onClick={() => run(refresh)}>重试</button>
+            </div>
+          ) : (
+            !available.length && (
+              <div className="empty">
+                {rows.length ? (
+                  <>
+                    <Search />
+                    <h2>没有匹配的图示</h2>
+                    <button onClick={clear}>清除筛选</button>
+                  </>
+                ) : (
+                  <>
+                    <div className="art">
+                      <Boxes />
+                      <span>
+                        <Network />
+                        <Layers />
+                      </span>
+                      <Workflow />
+                    </div>
+                    <h2>从第一张图开始</h2>
+                    <p>在本地 draw.io 中编辑源图，随时导出 SVG、PDF 和 PNG。</p>
+                    <div className="actions">
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => add()}
+                      >
+                        <Plus />
+                        创建示例架构图
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => file.current?.click()}
+                      >
+                        <Upload />
+                        导入 .drawio
+                      </button>
+                    </div>
+                    <small>支持 UTF-8 未压缩 XML，最大 8 MiB</small>
+                  </>
+                )}
+              </div>
+            )
+          )}
+          <div className={list ? "grid list" : "grid"}>
+            {available.map((r) => (
+              <article
+                key={r.key}
+                className={r.key === key ? "selected" : ""}
+                title={list ? undefined : r.title}
+                onClick={(e) => selectCard(e, r.key)}
+                onDoubleClick={(e) => {
+                  if (!(e.target as Element).closest(".actions")) edit(r.key);
+                }}
+              >
+                <button
+                  className="visual"
+                  aria-label={"查看 " + r.title}
+                  aria-description="单击查看详情，双击编辑"
+                >
+                  <Preview row={r} version={version} />
+                </button>
+                <section>
+                  <button className="heading">
+                    <span>{r.title}</span>
+                  </button>
+                  <div className="info">
+                    <span className="badge">{labels[r.diagramType]}</span>
+                    <Swatch palette={get(r.palette)} />
+                    <div className="space" />
+                    {r.protected ? (
+                      <small>
+                        <Pencil />
+                        {r.editedBy === "human" ? "人工精修" : "外部修改"}
+                      </small>
+                    ) : (
+                      <small>
+                        {r.check.error ? "检查 XML" : "密度 " + density(r)}
+                      </small>
+                    )}
+                    {!!r.variantCount && (
+                      <small title="变体数量">
+                        <GitBranch />
+                        {r.variantCount}
+                      </small>
+                    )}
+                  </div>
+                </section>
+                <div className="actions">
+                  <button
+                    title="编辑"
+                    disabled={busy}
+                    onClick={() => edit(r.key)}
+                  >
+                    <Pencil />
+                    编辑
+                  </button>
+                  <button
+                    title="导出"
+                    disabled={busy}
+                    onClick={() => setExportTarget({ row: r })}
+                  >
+                    <Download />
+                    导出
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </main>
+        {current && (
+          <Drawer
+            key={[
+              current.key,
+              current.title,
+              current.chapter,
+              current.note,
+              current.diagramType,
+              current.palette,
+            ].join("\n")}
+            row={current}
+            version={version}
+            close={() => setKey("")}
+            run={run}
+            edit={() => edit(current.key)}
+            onExport={(variant) => setExportTarget({ row: current, variant })}
+            busy={busy}
+            groups={groups}
+            palettes={palettes}
+          />
+        )}
+      </div>
+      {exportTarget && (
+        <ExportDialog
+          target={exportTarget}
+          close={() => setExportTarget(undefined)}
+          refresh={refresh}
+        />
+      )}
+      {modal && (
+        <div className="shade">
+          <form
+            aria-label={modal}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setModal("");
+            }}
+            role="dialog"
+            aria-modal="true"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const values = Object.fromEntries(
+                new FormData(e.currentTarget),
+              ) as Record<string, string>;
+              if (modal === "切换工作区")
+                void run(() => switchRoot(values.root));
+              else if (modal === "新建分组")
+                void run(
+                  () => invoke("group.create", { group: values.group }),
+                  "已创建分组",
+                );
+              else {
+                if (
+                  rows.some(
+                    (r) => r.key.toLowerCase() === values.key.toLowerCase(),
+                  )
+                ) {
+                  setMessage("标识已存在");
+                  return;
+                }
+                setDraft({
+                  key: values.key,
+                  title: values.title,
+                  diagramType: values.diagramType,
+                  palette: values.palette,
+                });
+              }
+              setModal("");
+            }}
+          >
+            <div className="rail">
+              <h2>{modal}</h2>
+              <button
+                aria-label="取消"
+                type="button"
+                onClick={() => setModal("")}
+              >
+                <X />
+              </button>
+            </div>
+            {modal === "切换工作区" ? (
+              <label>
+                已有文件夹的绝对路径
+                <input name="root" autoFocus required defaultValue={root} />
+              </label>
+            ) : modal === "新建分组" ? (
+              <label>
+                分组名
+                <input name="group" required autoFocus />
+              </label>
+            ) : (
+              <>
+                <label>
+                  标题
+                  <input
+                    name="title"
+                    autoFocus
+                    required
+                    placeholder="例如 多尺度特征融合架构"
+                  />
+                </label>
+                <label>
+                  图示标识
+                  <input
+                    name="key"
+                    required
+                    defaultValue={"fig-" + Date.now().toString(36)}
+                    pattern={String.raw`[\p{L}\p{N}_\-][\p{L}\p{N}_.\-]{0,119}`}
+                  />
+                </label>
+                <label>
+                  图类型
+                  <select name="diagramType">
+                    {Object.entries(labels).map(([id, v]) => (
+                      <option key={id} value={id}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  学术色板
+                  <select name="palette" defaultValue={active}>
+                    {palettes.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {paletteName[p.id]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+            <button className="primary" type="submit">
+              {modal === "新建图示" ? "开始绘制" : "确定"}
+              <ArrowRight />
+            </button>
+          </form>
+        </div>
+      )}
+      {(busy || message) && (
+        <div className="toast" role="status">
+          {busy ? (
+            <>
+              <LoaderCircle className="spin" />
+              正在处理…
+            </>
+          ) : (
+            <>
+              {message}
+              <button aria-label="关闭提示" onClick={() => setMessage("")}>
+                <X />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

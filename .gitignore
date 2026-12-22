@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-ui/
+runs/
+diagrams/
+.dashbear/
+*.log
+AGENTS.md.dashbear-backup
+.npm-cache/
+.test-*/
