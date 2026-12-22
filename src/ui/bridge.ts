@@ -16,20 +16,37 @@ const pending = new Map<
   { ok: (v: unknown) => void; fail: (e: Error) => void }
 >();
 let hostOrigin = "";
-let initialKey = "";
+export type OpenObject = {
+  requestId?: string;
+  key?: string;
+  path?: string;
+  kind?: string;
+  page?: number;
+};
+let initialObject: OpenObject | undefined;
 let mounted = false;
 export function firstObject() {
   mounted = true;
-  return initialKey;
+  return initialObject;
 }
-function objectKey(payload: { key?: unknown; path?: unknown } | null) {
-  if (typeof payload?.path === "string") {
+export function objectKey(payload: OpenObject) {
+  if (payload.kind !== undefined && payload.kind !== "diagram") return;
+  if (payload.page !== undefined) return;
+  if (payload.path !== undefined) {
+    if (typeof payload.path !== "string") return;
     const asset = payload.path.replaceAll("\\", "/");
-    return /^diagrams\/items\/([^/]+)\/(?:diagram\.drawio|variants\/[^/]+\.drawio)$/.exec(
-      asset,
-    )?.[1];
+    const key = /^diagrams\/items\/([^/]+)\/(?:diagram\.drawio|variants\/[^/]+\.drawio)$/.exec(asset)?.[1];
+    if (!key || (payload.key !== undefined && payload.key !== key)) return;
+    return key;
   }
-  return typeof payload?.key === "string" ? payload.key : undefined;
+  return typeof payload.key === "string" ? payload.key : undefined;
+}
+export function reportOpen(request: OpenObject, key?: string, error?: string) {
+  if (!embedded || !request.requestId) return;
+  const payload = key
+    ? { requestId: request.requestId, ok: true, key }
+    : { requestId: request.requestId, ok: false, error };
+  post({ type: "event", event: "open-object-result", payload });
 }
 let base = "",
   root = "",
@@ -110,13 +127,9 @@ export const ready = embedded
           d.type === "event" &&
           d.event === "open-object"
         ) {
-          const key = objectKey(d.payload);
-          if (!key) return;
-          if (!mounted) initialKey = key;
-          else
-            window.dispatchEvent(
-              new CustomEvent("gallery-open", { detail: key }),
-            );
+          const request = d.payload ?? {};
+          if (!mounted) initialObject = request;
+          else window.dispatchEvent(new CustomEvent("gallery-open", { detail: request }));
         }
       });
       post({ type: "ready" });

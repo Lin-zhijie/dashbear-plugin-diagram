@@ -23,15 +23,17 @@ def verify_page(context, url, root, cli, file, out):
     const protocol="dashbear-plugin-bridge/v1", instanceId="isolated";
     const send=msg=>frames[0].postMessage({protocol,instanceId,...msg},location.origin);
     window.reports=[];
+    window.results=[];
     window.emit=(event,payload)=>send({type:'event',event,payload});
     window.onmessage=async e=>{
       if(e.source!==frames[0]||e.origin!==location.origin||e.data.protocol!==protocol)return;
       const {type, event, payload, method, reqId, params}=e.data;
       if(type==="ready"){
         send({type:"init",payload:{assetUrlBase:"/assets/",scope:{displayName:"隔离测试"}}});
-        emit("open-object",{path:"diagrams/items/fig1/diagram.drawio"});
+        emit("open-object",{requestId:"init",kind:"diagram",path:"diagrams/items/fig1/diagram.drawio"});
       }
       if(type==="event" && event==="page-context") reports.push(payload);
+      if(type==="event" && event==="open-object-result") results.push({...payload,visible:reports.at(-1)?.key});
       if(method==="invoke"){
         if(window.failSave && params.action==="diagram.save"){
           send({type:"res",reqId,ok:false,error:{message:"模拟保存失败"}});
@@ -54,6 +56,14 @@ def verify_page(context, url, root, cli, file, out):
 
     try:
         wait('reports.at(-1)?.key==="fig1"')
+        wait('results.at(-1)?.requestId==="init"')
+        assert host.evaluate('results.at(-1)') == dict(requestId="init", ok=True, key="fig1", visible="fig1")
+        host.evaluate('emit("open-object",{requestId:"conflict",key:"other",path:"diagrams/items/fig1/diagram.drawio"})')
+        wait('results.at(-1)?.requestId==="conflict" && results.at(-1).ok===false')
+        host.evaluate('emit("open-object",{requestId:"absent",path:"diagrams/items/fig1/variants/missing.drawio"})')
+        wait('results.at(-1)?.requestId==="absent" && !results.at(-1).ok')
+        host.evaluate('emit("open-object",{requestId:"same",key:"fig1"})')
+        wait('results.at(-1)?.requestId==="same" && results.at(-1).ok')
         initial = host.evaluate("reports.at(-1)")
         assert initial["path"] == "diagrams/items/fig1/diagram.drawio" and initial["revision"] == before
         plugin.locator(".drawer").get_by_role("button", name="编辑", exact=True).click()
@@ -106,7 +116,8 @@ def verify_page(context, url, root, cli, file, out):
         host.keyboard.press("ArrowDown")
         plugin.get_by_text("模拟保存失败", exact=False).wait_for()
         assert host.evaluate("reports.at(-1).dirty")
-        host.evaluate('emit("open-object", {key:"other"})')
+        host.evaluate('emit("open-object", {requestId:"locked",key:"other"})')
+        wait('results.at(-1)?.requestId==="locked" && !results.at(-1).ok')
         plugin.get_by_text("对照变体 · 4").click()
         select.select_option("blocked")
         dialog.get_by_text("还有更改未保存", exact=False).wait_for()

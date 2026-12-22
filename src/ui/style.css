@@ -1029,15 +1029,21 @@ form .rail button {
     display: none;
   }
 }
+@media (max-width: 940px) {
+  .detail nav {
+    display: none;
+  }
+  .drawer-head {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+}
 @media (max-width: 780px) {
   .toolbar {
     flex-wrap: wrap;
   }
   .search {
     flex-basis: 45%;
-  }
-  .detail nav {
-    display: none;
   }
   .topbar small {
     display: none;

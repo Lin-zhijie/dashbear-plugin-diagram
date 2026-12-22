@@ -21,7 +21,7 @@
     "diagram": "node dist/cli/main.js"
   },
   "dependencies": {
-    "@dashbear/plugin-sdk": "file:vendor/dashbear-plugin-sdk-0.3.0.tgz",
+    "@dashbear/plugin-sdk": "file:vendor/dashbear-plugin-sdk-0.3.1.tgz",
     "@modelcontextprotocol/server": "2.4.0",
     "saxes": "6.0.0",
     "zod": "4.6.7"

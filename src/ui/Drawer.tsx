@@ -10,6 +10,7 @@ import {
   GitBranch,
 } from "lucide-react";
 import {
+  embedded,
   invoke,
   labels,
   openFolder,
@@ -131,6 +132,19 @@ export function Drawer({
           <Pencil />
           编辑
         </button>
+        {embedded && r.actualSha256 && (
+          <button
+            className="icon"
+            title="复制图示链接"
+            aria-label="复制图示链接"
+            onClick={() => run(async () => {
+              const path = encodeURIComponent(`diagrams/items/${key}/diagram.drawio`);
+              await navigator.clipboard.writeText(`dashbear://plugin/diagram/diagram/${encodeURIComponent(key)}?path=${path}`);
+            })}
+          >
+            <Copy />
+          </button>
+        )}
         <button
           className="icon"
           disabled={busy}

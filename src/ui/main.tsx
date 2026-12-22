@@ -36,6 +36,9 @@ import {
 import {
   embedded,
   firstObject,
+  objectKey,
+  reportOpen,
+  type OpenObject,
   reportPage,
   ready,
   invoke,
@@ -164,27 +167,27 @@ function App() {
       setBusy(false);
     }
   }
+  const [request, setRequest] = useState<OpenObject>();
+  const [verifiedVariant, setVerifiedVariant] = useState<OpenObject>();
   useEffect(() => {
-    setKey(firstObject());
+    setRequest(firstObject());
     void run(refresh);
+  }, []);
+  useEffect(() => {
+    const open = (e: Event) => {
+      cancelDetail();
+      setRequest((e as CustomEvent<OpenObject>).detail);
+    };
+    window.addEventListener("gallery-open", open);
+    return () => window.removeEventListener("gallery-open", open);
   }, []);
   useEffect(() => {
     if (draft || modal || exportTarget) return;
     const update = () => {
       if (!detailLocked.current) void run(refresh);
     };
-    const open = (e: Event) => {
-      if (detailLocked.current) return;
-      cancelDetail();
-      clear();
-      setKey((e as CustomEvent<string>).detail);
-    };
     window.addEventListener("gallery-refresh", update);
-    window.addEventListener("gallery-open", open);
-    return () => {
-      window.removeEventListener("gallery-refresh", update);
-      window.removeEventListener("gallery-open", open);
-    };
+    return () => window.removeEventListener("gallery-refresh", update);
   }, [draft, modal, exportTarget, busy, version]);
   const available = rows.filter(
     (r) =>
@@ -207,8 +210,43 @@ function App() {
   const current = available.find((r) => r.key === key);
   useEffect(() => {
     // 同一张图在编辑器和检视栏之间切换时保持聊天，不短暂跳回空画廊。
-    if (!draft && !current && version) reportPage(null);
-  }, [current, draft, version]);
+    if (!request && !draft && !current && version) reportPage(null);
+  }, [request, current, draft, version]);
+  // Wait for the drawer to commit and report its context before acknowledging.
+  useEffect(() => {
+    if (!request) return;
+    const fail = (message: string) => {
+      reportOpen(request, undefined, message);
+      setRequest(undefined);
+    };
+    if (draft || modal || exportTarget || detailLocked.current)
+      return fail("请先完成当前编辑或关闭对话框，再打开图示");
+    if (loadFailed) return fail("画廊加载失败");
+    if (!version || busy) return;
+    const id = objectKey(request);
+    const matches = rows.filter(r => r.key === id);
+    if (!id || matches.length !== 1 || !matches[0].actualSha256)
+      return fail("找不到唯一的已保存图示，请检查图键和路径");
+    const variant = request.path?.replaceAll("\\", "/").match(/\/variants\/([^/]+)\.drawio$/)?.[1];
+    if (variant && request !== verifiedVariant) {
+      let live = true;
+      void invoke<{ variants: string[] }>("variant.list", { key: id })
+        .then(({ variants }) => {
+          if (!live) return;
+          if (variants.includes(variant)) setVerifiedVariant(request);
+          else fail("图示变体不存在");
+        })
+        .catch(() => { if (live) fail("无法读取图示变体"); });
+      return () => { live = false; };
+    }
+    if (current?.key !== id) {
+      clear();
+      setKey(id);
+      return;
+    }
+    reportOpen(request, current.key);
+    setRequest(undefined);
+  }, [request, verifiedVariant, current, draft, modal, exportTarget, rows, version, busy, loadFailed]);
   const get = (id: string) => palettes.find((p) => p.id === id) ?? palettes[0];
   function clear() {
     setGroup("");
@@ -296,7 +334,13 @@ function App() {
   ].filter(Boolean);
   const pending = rows.filter((r) => r.missing.length || r.stale.length).length;
   return (
-    <div className="app" onClickCapture={cancelDetail}>
+    <div className="app" onClickCapture={() => {
+      cancelDetail();
+      if (request) {
+        reportOpen(request, undefined, "已取消图示定位");
+        setRequest(undefined);
+      }
+    }}>
       {!embedded && (
         <div className="topbar" inert={!!modal}>
           <strong>
@@ -327,7 +371,7 @@ function App() {
           aria-label="筛选栏"
           aria-expanded={showFilters}
           onClick={() => {
-            if (current && innerWidth <= 780) {
+            if (current && innerWidth <= 940) {
               setKey("");
               setShowFilters(true);
             } else setShowFilters(!showFilters);

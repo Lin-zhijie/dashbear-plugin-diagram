@@ -37,7 +37,8 @@
     "type": "iframe",
     "distDir": "./dist-ui",
     "entryHtml": "index.html",
-    "embedQuery": "?mode=embedded"
+    "embedQuery": "?mode=embedded",
+    "links": [{ "kind": "diagram", "label": "图示", "extensions": [".drawio"] }]
   },
   "standalone": {
     "label": "绘图台独立版",
