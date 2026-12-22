@@ -1,6 +1,7 @@
 import test from "node:test";
 import { McpServer } from "@modelcontextprotocol/server";
 import assert from "node:assert/strict";
+import { z } from "zod";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { execFileSync } from "node:child_process";
@@ -10,6 +11,7 @@ import {
   catalog,
   parseArgs,
   schemaFor,
+  scopedCatalog,
 } from "../dist/cli/catalog.js";
 import { setup, xml, alt } from "./fixtures.mjs";
 import { startServer } from "../dist/standalone/server.js";
@@ -36,6 +38,26 @@ test("SDK 实例、唯一引导工具及 L2 字符上限", async (t) => {
     /dashbear-diagram --help/,
   );
   const answer = await registered[0][2]({ category: "bootstrap" });
+  const cli = answer.structuredContent.cli;
+  assert.deepEqual(
+    cli.commands,
+    catalog.commands.map((row) => row.command),
+  );
+  assert.match(cli.help, /^node '.+[\\/]cli[\\/]main\.js' --help --json$/);
+  assert.match(cli.hint, /--help --json/);
+  assert.match(cli.hint, /schema/);
+  assert.match(cli.hint, /配套/);
+  assert.deepEqual(Object.keys(cli), ["commands", "help", "hint"]);
+  const outputSpec = registered[0][1].outputSchema;
+  assert.ok(outputSpec);
+  const outputJson = z.toJSONSchema(outputSpec, { io: "output" });
+  assert.ok(outputJson.properties.cli);
+  assert.notEqual(outputJson.additionalProperties, false);
+  const parsed = await outputSpec["~standard"].validate(
+    answer.structuredContent,
+  );
+  assert.ok(!parsed.issues);
+  assert.deepEqual(parsed.value.cli, cli);
   for (const mode of ["standalone", "embedded"]) {
     const guide = await new Guidance(mode, overridePath).query({});
     assert.deepEqual(guide, answer.structuredContent);
@@ -98,6 +120,13 @@ test("CLI 目录、参数类型、示例与 JSON Schema 同源", async () => {
     catalog,
   );
   assert.equal(catalog.commands.length, 24);
+  assert.equal(scopedCatalog(false), catalog);
+  assert.deepEqual(
+    scopedCatalog(true).commands.map((row) => row.command),
+    catalog.commands
+      .map((row) => row.command)
+      .filter((name) => name !== "doctor"),
+  );
   for (const row of catalog.commands) {
     const schema = schemaFor(row.command);
     for (const opt of row.flags) {
@@ -156,8 +185,30 @@ test("实跑 CLI，强制更新留备份，render 参数校验", async (t) => {
   const file = path.join(root, "in.drawio");
   await fs.writeFile(file, xml);
   assert.equal(run("--help").catalog.commands.length, 24);
+  assert.ok(
+    run("--help").catalog.commands.some((row) => row.command === "doctor"),
+  );
+  const boot = run("guide", "bootstrap");
+  assert.deepEqual(
+    boot.cli.commands,
+    catalog.commands.map((row) => row.command),
+  );
+  assert.match(boot.cli.help, /^node '.+[\\/]cli[\\/]main\.js' --help --json$/);
+  assert.match(boot.cli.hint, /schema/);
   assert.equal(run("check", "--file", file).pages[0].nodes, 2);
   run("import", "--key=fig1", "--file", file);
+  const base = run("show", "--key=fig1").actualSha256;
+  const proposal = run(
+    "variant",
+    "add",
+    "--name=page",
+    "--key=fig1",
+    "--file",
+    file,
+    "--base-sha256",
+    base,
+  );
+  assert.equal(proposal.baseSha256, base);
   await fs.writeFile(source, alt);
   assert.throws(
     () => run("update", "--key=fig1", "--file", file, "--no-force"),

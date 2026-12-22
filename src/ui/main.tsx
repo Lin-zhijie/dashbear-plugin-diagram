@@ -35,6 +35,8 @@ import {
 } from "lucide-react";
 import {
   embedded,
+  firstObject,
+  reportPage,
   ready,
   invoke,
   switchRoot,
@@ -113,6 +115,8 @@ function App() {
     [sort, setSort] = useState("title");
   const file = useRef<HTMLInputElement>(null);
   const [exportTarget, setExportTarget] = useState<ExportTarget>();
+  const [editorVersion, setEditorVersion] = useState(0);
+  const detailLocked = useRef(false);
   const gallery = useRef<HTMLElement>(null);
   const pendingDetail = useRef<number>(undefined);
   const cancelDetail = () => window.clearTimeout(pendingDetail.current);
@@ -161,11 +165,27 @@ function App() {
     }
   }
   useEffect(() => {
-    const update = () => void run(refresh);
-    update();
-    window.addEventListener("gallery-refresh", update);
-    return () => window.removeEventListener("gallery-refresh", update);
+    setKey(firstObject());
+    void run(refresh);
   }, []);
+  useEffect(() => {
+    if (draft || modal || exportTarget) return;
+    const update = () => {
+      if (!detailLocked.current) void run(refresh);
+    };
+    const open = (e: Event) => {
+      if (detailLocked.current) return;
+      cancelDetail();
+      clear();
+      setKey((e as CustomEvent<string>).detail);
+    };
+    window.addEventListener("gallery-refresh", update);
+    window.addEventListener("gallery-open", open);
+    return () => {
+      window.removeEventListener("gallery-refresh", update);
+      window.removeEventListener("gallery-open", open);
+    };
+  }, [draft, modal, exportTarget, busy, version]);
   const available = rows.filter(
     (r) =>
       (!group || r.groups.includes(group)) &&
@@ -185,6 +205,10 @@ function App() {
           : 0) || a.title.localeCompare(b.title, "zh-CN", { numeric: true }),
   );
   const current = available.find((r) => r.key === key);
+  useEffect(() => {
+    // 同一张图在编辑器和检视栏之间切换时保持聊天，不短暂跳回空画廊。
+    if (!draft && !current && version) reportPage(null);
+  }, [current, draft, version]);
   const get = (id: string) => palettes.find((p) => p.id === id) ?? palettes[0];
   function clear() {
     setGroup("");
@@ -209,16 +233,25 @@ function App() {
   if (draft)
     return (
       <Editor
-        key={draft.palette}
+        key={editorVersion}
         draft={draft}
         palettes={palettes}
-        change={setDraft}
+        change={(next) => {
+          setDraft(next);
+          setEditorVersion((v) => v + 1);
+        }}
         palette={get(draft.palette)}
         close={(saved) => {
           if (saved) {
             const created = !rows.some((r) => r.key === draft.key);
             if (created) clear();
             if (created || current) setKey(draft.key);
+            if (!created)
+              setRows((rows) =>
+                rows.map((r) =>
+                  r.key === draft.key ? { ...r, actualSha256: saved } : r,
+                ),
+              );
           }
           setDraft(undefined);
           void run(refresh);
@@ -656,6 +689,7 @@ function App() {
               current.palette,
             ].join("\n")}
             row={current}
+            locked={detailLocked}
             version={version}
             close={() => setKey("")}
             run={run}

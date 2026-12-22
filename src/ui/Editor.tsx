@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Save, CheckCircle2, AlertCircle } from "lucide-react";
-import { invoke, type Palette, type Row } from "./bridge";
+import {
+  ArrowLeft,
+  Save,
+  CheckCircle2,
+  AlertCircle,
+  GitCompare,
+} from "lucide-react";
+import { embedded, invoke, reportPage, type Palette, type Row } from "./bridge";
+import { observeEditor, registerEditor } from "./selection";
+import { CompareDialog } from "./CompareDialog";
 import { PalettePicker } from "./Figure";
 const url =
   "./editor/index.html?embed=1&proto=json&configure=1&offline=1&spin=1&ui=min&lang=zh&plugins=0&noSaveBtn=0&noExitBtn=1";
@@ -19,19 +27,47 @@ export function Editor({
   palette: Palette;
   palettes: Palette[];
   change: (next: Draft) => void;
-  close: (saved: boolean) => void;
+  close: (saved?: string) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [status, setStatus] = useState("正在启动离线编辑器"),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(false);
   const [stage, setStage] = useState("");
+  const [compare, setCompare] = useState(false);
+  const [revision, setRevision] = useState(draft.actualSha256);
+  const [unsaved, setUnsaved] = useState(false);
+  const [candidates, setCandidates] = useState<number>();
+  const inspector = useRef<ReturnType<typeof observeEditor>>(undefined);
   const save = useRef(() => {});
   const dirty = useRef(false);
   const latest = useRef(draft);
+  const canApply = () => !dirty.current && !inspector.current?.editing();
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      if (revision)
+        invoke<{ variants: string[] }>("variant.list", { key: draft.key })
+          .then(({ variants }) => {
+            if (active)
+              setCandidates(
+                variants.filter((v) => !/^backup-/i.test(v)).length,
+              );
+          })
+          .catch(() => {
+            if (active) setCandidates(undefined);
+          });
+    };
+    if (embedded) refresh();
+    window.addEventListener("gallery-refresh", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("gallery-refresh", refresh);
+    };
+  }, [revision]);
   // configure 仅在初始化时注入。切换前只使用已持久化的快照，未保存时禁止重载。
   async function changePalette(id: string) {
-    if (dirty.current) {
+    if (!canApply()) {
       setStatus("请先保存更改，再切换色板");
       return;
     }
@@ -40,7 +76,7 @@ export function Editor({
     try {
       if (snapshot.actualSha256)
         await invoke("diagram.annotate", { key: snapshot.key, palette: id });
-      if (dirty.current) {
+      if (!canApply()) {
         setStatus("有新更改，请保存后再切换");
         return;
       }
@@ -53,8 +89,8 @@ export function Editor({
     }
   }
   function leave() {
-    if (!dirty.current || confirm("尚有未保存更改，确认离开？"))
-      close(!!latest.current.actualSha256);
+    if (canApply() || confirm("尚有未保存更改，确认离开？"))
+      close(latest.current.actualSha256);
   }
   useEffect(() => {
     // 同时校验窗口身份和精确来源。桌面协议的 origin 取浏览器实际注册值。
@@ -69,8 +105,30 @@ export function Editor({
       queued = false,
       running = false,
       disposed = false,
-      revision = 0;
+      sequence = 0,
+      capturedSequence = 0;
     let timer: number | undefined, watch: number | undefined;
+    let observe: (() => ReturnType<typeof observeEditor>) | undefined;
+    function report() {
+      if (disposed) return;
+      const unsaved = !expect || !canApply();
+      setUnsaved(unsaved);
+      if (!embedded) return;
+      const detail = !expect
+        ? "新图尚未保存，未引用画布"
+        : unsaved
+          ? `草稿修订 ${sequence}，仅引用已保存版本`
+          : inspector.current
+            ? "已保存版本"
+            : "无法获取选区，仅引用已保存版本";
+      reportPage(
+        latest.current,
+        detail,
+        unsaved,
+        unsaved ? undefined : inspector.current?.selection(latest.current.xml),
+      );
+    }
+    report();
     let receivePreview: ((png?: string) => void) | undefined;
     const post = (v: object) =>
       frame.current?.contentWindow?.postMessage(JSON.stringify(v), origin);
@@ -117,11 +175,13 @@ export function Editor({
       if (disposed) return;
       clearTimeout(timer);
       dirty.current = true;
+      report();
       if (running) {
         queued = true;
         return;
       }
       running = true;
+      capturedSequence = sequence;
       setBusy(true);
       setError(false);
       setStatus("正在保存…");
@@ -132,7 +192,7 @@ export function Editor({
     async function persist(d: { xml: string }) {
       clearTimeout(watch);
       const { key, title, diagramType } = draft;
-      const seq = revision;
+      const seq = capturedSequence;
       const doc = new DOMParser().parseFromString(d.xml, "application/xml");
       if (
         doc.querySelector("parsererror") ||
@@ -148,7 +208,9 @@ export function Editor({
       expect = result.record.contentSha256;
       latest.current = { ...draft, actualSha256: expect, xml: d.xml };
       if (disposed) return;
-      dirty.current = revision !== seq || queued;
+      dirty.current = sequence !== seq || queued;
+      setRevision(expect);
+      report();
       let status = "已保存源图";
       if (!dirty.current) {
         post({ action: "status", message: "已保存", modified: false });
@@ -188,6 +250,13 @@ export function Editor({
       }
       switch (d?.event) {
         case "configure": {
+          try {
+            registerEditor(frame.current!.contentWindow!, (ui) => {
+              observe = () => observeEditor(ui, report);
+            });
+          } catch {
+            // 不支持本地插件回调的编辑器仍可使用保存与导出协议。
+          }
           const colors = Object.values(palette.colors);
           const config = {
             compressXml: false,
@@ -217,13 +286,21 @@ export function Editor({
           break;
         case "load":
           clearTimeout(watch);
+          inspector.current?.dispose();
+          try {
+            inspector.current = observe?.();
+          } catch {
+            inspector.current = undefined;
+          }
+          report();
           setStage("load");
           setStatus("离线编辑 · 自动保存");
           setBusy(false);
           break;
         case "autosave":
-          revision++;
+          sequence++;
           dirty.current = true;
+          report();
           clearTimeout(timer);
           timer = window.setTimeout(capture, 750);
           break;
@@ -242,7 +319,7 @@ export function Editor({
       }
     }
     function before(e: BeforeUnloadEvent) {
-      if (dirty.current) {
+      if (!canApply()) {
         e.preventDefault();
         e.returnValue = true;
       }
@@ -256,6 +333,7 @@ export function Editor({
       url + (frame.current!.clientWidth < 1300 ? "&sidebar=0&format=0" : "");
     return () => {
       disposed = true;
+      inspector.current?.dispose();
       receivePreview?.();
       clearTimeout(timer);
       clearTimeout(watch);
@@ -287,6 +365,12 @@ export function Editor({
           change={changePalette}
           disabled={busy || stage !== "load"}
         />
+        {revision && (
+          <button onClick={() => setCompare(true)} disabled={stage !== "load"}>
+            <GitCompare />
+            对照变体{candidates ? ` · ${candidates}` : ""}
+          </button>
+        )}
         <button
           className="primary"
           onClick={() => save.current()}
@@ -302,6 +386,29 @@ export function Editor({
         title="本地 draw.io 编辑器"
         allow="clipboard-read; clipboard-write"
       />
+      {compare && (
+        <CompareDialog
+          id={draft.key}
+          revision={revision}
+          blocked={busy || unsaved}
+          inspectionUnavailable={!inspector.current}
+          canApply={canApply}
+          close={() => setCompare(false)}
+          adopted={(pair) => {
+            setCompare(false);
+            if (!canApply()) {
+              setError(true);
+              setStatus("主图已更新，画布有新更改，已保留当前草稿。");
+              return;
+            }
+            change({
+              ...latest.current,
+              actualSha256: pair.variantSha256,
+              xml: pair.xml,
+            });
+          }}
+        />
+      )}
     </section>
   );
 }

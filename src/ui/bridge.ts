@@ -15,11 +15,56 @@ const pending = new Map<
   string,
   { ok: (v: unknown) => void; fail: (e: Error) => void }
 >();
+let hostOrigin = "";
+let initialKey = "";
+let mounted = false;
+export function firstObject() {
+  mounted = true;
+  return initialKey;
+}
+function objectKey(payload: { key?: unknown; path?: unknown } | null) {
+  if (typeof payload?.path === "string") {
+    const asset = payload.path.replaceAll("\\", "/");
+    return /^diagrams\/items\/([^/]+)\/(?:diagram\.drawio|variants\/[^/]+\.drawio)$/.exec(
+      asset,
+    )?.[1];
+  }
+  return typeof payload?.key === "string" ? payload.key : undefined;
+}
 let base = "",
   root = "",
   title = "";
 const post = (msg: object) =>
-  parent.postMessage({ protocol, instanceId, ...msg }, "*");
+  parent.postMessage(
+    { protocol, instanceId, ...msg },
+    hostOrigin && hostOrigin !== "null" ? hostOrigin : "*",
+  );
+let previousContext: string | undefined;
+export function reportPage(
+  row: (Pick<Row, "title" | "key"> & Partial<Row>) | null,
+  detail = "仅引用已保存版本",
+  dirty = false,
+  selection?: string,
+) {
+  if (!embedded || !hostOrigin) return;
+  const payload = row
+    ? {
+        key: row.key,
+        title: row.actualSha256 ? row.title : "未保存图示",
+        path: row.actualSha256
+          ? `diagrams/items/${row.key}/diagram.drawio`
+          : undefined,
+        revision: row.actualSha256,
+        dirty,
+        detail,
+        selection: dirty ? undefined : selection,
+      }
+    : null;
+  const serialized = JSON.stringify(payload);
+  if (serialized === previousContext) return;
+  previousContext = serialized;
+  post({ type: "event", event: "page-context", payload });
+}
 async function api(path: string, body?: object) {
   const res = await fetch(
     path,
@@ -41,6 +86,7 @@ export const ready = embedded
         const d = e.data;
         if (
           e.source !== parent ||
+          (hostOrigin && e.origin !== hostOrigin) ||
           d?.protocol !== protocol ||
           d.instanceId !== instanceId
         )
@@ -48,6 +94,7 @@ export const ready = embedded
         if (d.type === "init" || (d.type === "event" && d.event === "theme"))
           applyTheme(d.payload ?? {});
         if (d.type === "init") {
+          hostOrigin = e.origin;
           base = d.payload.assetUrlBase + "items/";
           title = d.payload.scope.displayName;
           resolve(title);
@@ -58,6 +105,19 @@ export const ready = embedded
           else task?.fail(Error(d.error?.message ?? "宿主调用失败"));
         } else if (d.type === "event" && d.event === "refresh")
           window.dispatchEvent(new Event("gallery-refresh"));
+        else if (
+          hostOrigin &&
+          d.type === "event" &&
+          d.event === "open-object"
+        ) {
+          const key = objectKey(d.payload);
+          if (!key) return;
+          if (!mounted) initialKey = key;
+          else
+            window.dispatchEvent(
+              new CustomEvent("gallery-open", { detail: key }),
+            );
+        }
       });
       post({ type: "ready" });
     })

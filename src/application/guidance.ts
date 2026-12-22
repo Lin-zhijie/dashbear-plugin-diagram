@@ -1,13 +1,15 @@
 import path from "node:path";
 import os from "node:os";
+import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { atomic, read, json, locked, within } from "../core/storage.js";
+import { scopedCatalog } from "../cli/catalog.js";
 import type { PluginGuidanceSnapshot, PluginMode } from "@dashbear/plugin-sdk";
 
 const method =
-  "先写一句读者要看懂的结论。用未压缩 draw.io XML 保留可编辑结构。用色盲友好、高对比的少量语义色，颜色之外还有形状与标签。约 75% 是信息密度参考，留白要有分组作用。让流程和箭头引导视线，长解释回到图注。同一主题尝试 3–5 类真正不同的构图，保留备选后再取舍。人工图和外改图另存变体。按 entryIndex 选读专题，用 dashbear-diagram --help 查询参数。";
+  "先写一句读者要看懂的结论。用未压缩 draw.io XML 保留可编辑结构。用色盲友好、高对比的少量语义色，颜色之外还有形状与标签。约 75% 是信息密度参考，留白要有分组作用。让流程和箭头引导视线，长解释回到图注。同一主题尝试 3–5 类真正不同的构图，保留备选后再取舍。人工图和外改图另存变体。按 entryIndex 选读专题。";
 const philosophy =
   method + "长期图归工作区 diagrams/items/<key>/，过程取舍归当前任务。";
 const expertMethod =
@@ -61,6 +63,45 @@ type Store = { customPhilosophy?: string; overrides: Record<string, Edit> };
 export const guideSchema = z.object({
   category: z.string().optional(),
   entryId: z.string().optional(),
+});
+function cliHelp(session: boolean) {
+  const windows = process.platform === "win32";
+  if (session) return windows
+    ? 'node "$env:DASHBEAR_EXPERT_CLI" --help --json'
+    : 'node "$DASHBEAR_EXPERT_CLI" --help --json';
+  const file = fileURLToPath(new URL("../cli/main.js", import.meta.url));
+  const quoted = file.replaceAll("'", windows ? "''" : "'\\''");
+  return "node '" + quoted + "' --help --json";
+}
+const cliHint =
+  "首次使用或版本变化时，运行 cli.help（--help --json）核对完整目录与示例。沿用配套入口，将末尾的 --help --json 换成 schema <命令> 查参数。PATH 同名程序可能来自另一版本。";
+const cliGuideSchema = z.object({
+  commands: z.array(z.string()),
+  help: z.string(),
+  hint: z.string(),
+});
+export const guideOutputSchema = z.looseObject({
+  mode: z.enum(["bootstrap", "category", "entry"]),
+  philosophy: z.string().optional(),
+  entryIndex: z
+    .array(
+      z.looseObject({
+        id: z.string(),
+        title: z.string(),
+        summary: z.string(),
+        triggers: z.array(z.string()),
+      }),
+    )
+    .optional(),
+  instructions: z.array(z.string()).optional(),
+  cli: cliGuideSchema.optional(),
+  entries: z.array(z.looseObject({ id: z.string() })).optional(),
+  entry: z.looseObject({ id: z.string() }).optional(),
+});
+const cliDiscovery = (expert: boolean, mode: PluginMode) => ({
+  commands: scopedCatalog(expert).commands.map((c) => c.command),
+  help: cliHelp(expert && (mode === "embedded" || !!process.env.DASHBEAR_EXPERT_CLI)),
+  hint: cliHint,
 });
 const ids = topics.map((t) => t[0]);
 // 管理端拿到完整快照，Agent 只拿启用项。预算在覆写落盘前验证，不截断用户内容。
@@ -177,6 +218,7 @@ export class Guidance {
         philosophy: s.philosophy,
         entryIndex: this.index(s),
         instructions: s.instructions,
+        cli: cliDiscovery(this.expert, this.mode),
       };
     const entries = s.entries
       .filter((e) => e.status === "active")

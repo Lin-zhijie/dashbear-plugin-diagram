@@ -66,6 +66,79 @@ test("人工精修按读取摘要保存，拒绝 AI 覆写及变体复写", asyn
   assert.equal(s.editedBy, "human");
   assert.equal(s.contentSha256, hash(alt));
 });
+test("候选保留来源版本，采用时重读文件并核对主图和候选摘要", async (t) => {
+  const { create, source, call, item } = await setup(t);
+  await create();
+  const key = "fig1",
+    name = "other";
+  const params = { key, name, xml: alt, baseSha256: hash(xml) };
+  await assert.rejects(call("variant.add", { ...params, baseSha256: "bad" }));
+  const proposal = await call("variant.add", params);
+  assert.equal(proposal.variantSha256, hash(alt));
+  const compared = await call("diagram.compare", { key, name });
+  assert.equal(compared.sourceXml, xml);
+  assert.equal(compared.xml, alt);
+  assert.equal(compared.baseSha256, hash(xml));
+  const apply = {
+    key,
+    name,
+    expectSha256: compared.sourceSha256,
+    variantSha256: compared.variantSha256,
+  };
+  const updated = xml.replace("Input", "Manual");
+  await call("diagram.save", { key, xml: updated, expectSha256: hash(xml) });
+  await assert.rejects(call("diagram.adopt", apply), /源图已变化/);
+  await assert.rejects(
+    call("diagram.adopt", { ...apply, expectSha256: hash(updated) }),
+    /旧版/,
+  );
+  await call("variant.add", { ...params, name: "late" });
+  await assert.rejects(
+    call("diagram.adopt", {
+      ...apply,
+      name: "late",
+      expectSha256: hash(updated),
+    }),
+    /旧版/,
+  );
+  assert.equal(await fs.readFile(source, "utf8"), updated);
+  await call("variant.add", {
+    ...params,
+    name: "fresh",
+    baseSha256: hash(updated),
+  });
+  await fs.writeFile(path.join(item, "variants/fresh.drawio"), xml);
+  assert.equal(
+    (await call("diagram.compare", { key, name: "fresh" })).changed,
+    true,
+  );
+  await assert.rejects(
+    call("diagram.adopt", {
+      ...apply,
+      name: "fresh",
+      expectSha256: hash(updated),
+    }),
+    /候选已变化/,
+  );
+  await call("variant.add", {
+    ...params,
+    name: "last",
+    baseSha256: hash(updated),
+  });
+  const { record } = await call("diagram.adopt", {
+    ...apply,
+    name: "last",
+    expectSha256: hash(updated),
+  });
+  assert.equal(await fs.readFile(source, "utf8"), alt);
+  const history = record.history.at(-1);
+  assert.equal(history.adoptedVariant, "last");
+  assert.equal(history.adoptedSha256, hash(alt));
+  assert.equal(
+    await fs.readFile(path.join(item, history.backup), "utf8"),
+    updated,
+  );
+});
 test("外部改动不能被标注和同步洗掉，强制替换先保留前版及摘要", async (t) => {
   const { create, source, call, item, root } = await setup(t);
   const { library } = await import("../dist/application/library.js");

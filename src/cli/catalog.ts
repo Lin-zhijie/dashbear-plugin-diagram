@@ -70,7 +70,16 @@ export const commands: Record<string, ReturnType<typeof cmd>> = {
   "variant list": cmd("列出变体", { key }, "--key fig1"),
   "variant add": cmd(
     "排他保存变体",
-    { key, file, name },
+    {
+      key,
+      file,
+      name,
+      baseSha256: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional()
+        .describe("候选所依据的源图 actualSha256，主图变化后只供对照"),
+    },
     "--key fig1 --name v2 --file alt.drawio",
   ),
   "variant promote": cmd(
@@ -139,6 +148,18 @@ export const catalog: CliCatalog = {
     };
   }),
 };
+// 专家模式沿用同一目录，仅隐藏明确禁止执行的命令。
+const expertBlocked = new Set(["doctor"]);
+export function scopedCatalog(expert = false): CliCatalog {
+  return expert
+    ? {
+        ...catalog,
+        commands: catalog.commands.filter(
+          (c) => !expertBlocked.has(c.command),
+        ),
+      }
+    : catalog;
+}
 export function parseArgs(argv: string[]) {
   // 第一段只选命令，第二段按该命令的 JSON Schema 解析选项。
   const args = argv.slice();

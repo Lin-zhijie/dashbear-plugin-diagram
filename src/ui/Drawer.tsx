@@ -13,11 +13,13 @@ import {
   invoke,
   labels,
   openFolder,
+  reportPage,
   type Palette,
   type Row,
   type Page,
 } from "./bridge";
 import { Preview, PalettePicker, type Group, type RunAction } from "./Figure";
+import { CompareDialog } from "./CompareDialog";
 
 // 密度为每页几何估计。参考线只标示位置，原值与其余计数保留，不做综合打分。
 function Metrics({ page: p }: { page: Page }) {
@@ -52,6 +54,7 @@ function Metrics({ page: p }: { page: Page }) {
 
 export function Drawer({
   row: r,
+  locked,
   version,
   close,
   edit,
@@ -62,6 +65,7 @@ export function Drawer({
   palettes,
 }: {
   row: Row;
+  locked: React.RefObject<boolean>;
   version: number;
   close: () => void;
   edit: () => void;
@@ -72,6 +76,7 @@ export function Drawer({
   palettes: Palette[];
 }) {
   const { key } = r;
+  const [compare, setCompare] = useState(false);
   const [variants, setVariants] = useState<string[]>([]),
     [variant, setVariant] = useState(""),
     [failure, setFailure] = useState("");
@@ -90,6 +95,15 @@ export function Drawer({
     "\\includegraphics[width=\\linewidth]{diagrams/items/" +
     key +
     "/exports/figure.pdf}";
+  useEffect(() => {
+    reportPage(r, dirty ? "信息尚未保存，仅引用已保存版本" : undefined, dirty);
+  }, [r, dirty]);
+  useEffect(() => {
+    locked.current = dirty || compare;
+    return () => {
+      locked.current = false;
+    };
+  }, [dirty, compare, locked]);
   useEffect(() => {
     let active = true;
     invoke<{ variants: string[] }>("variant.list", { key })
@@ -278,25 +292,7 @@ export function Drawer({
                     <button onClick={() => onExport(variant)}>
                       导出此变体
                     </button>
-                    <button
-                      onClick={() => {
-                        if (
-                          confirm(
-                            "将 " + variant + " 设为主图？现有源图将先备份。",
-                          )
-                        )
-                          void run(async () => {
-                            await invoke("diagram.adopt", {
-                              key,
-                              name: variant,
-                              expectSha256: r.actualSha256,
-                            });
-                            setVariant("");
-                          }, "已备份旧版并转正");
-                      }}
-                    >
-                      转正
-                    </button>
+                    <button onClick={() => setCompare(true)}>对照变体</button>
                   </div>
                 )}
               </>
@@ -330,6 +326,20 @@ export function Drawer({
           </section>
         </fieldset>
       </div>
+      {compare && variant && (
+        <CompareDialog
+          id={key}
+          name={variant}
+          revision={r.actualSha256}
+          blocked={dirty || busy}
+          close={() => setCompare(false)}
+          adopted={() => {
+            setCompare(false);
+            setVariant("");
+            void run(async () => {}, "已备份旧版并采用变体");
+          }}
+        />
+      )}
     </aside>
   );
 }

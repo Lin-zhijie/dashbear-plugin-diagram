@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { createDashBearPlugin } from "../dist/plugin.js";
+import { catalog, scopedCatalog } from "../dist/cli/catalog.js";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -45,6 +46,19 @@ test("专家资料、预览和工具使用相同的领域指导", async t => {
   const boot = (await guide({ category: "bootstrap" })).structuredContent;
   assert.equal(boot.philosophy, snapshot.philosophy);
   assert.deepEqual(boot.instructions, snapshot.instructions);
+  assert.deepEqual(
+    boot.cli.commands,
+    scopedCatalog(true).commands.map((row) => row.command),
+  );
+  assert.ok(!boot.cli.commands.includes("doctor"));
+  assert.match(boot.cli.help, /^node "\$(env:)?DASHBEAR_EXPERT_CLI" --help --json$/);
+  assert.match(boot.cli.hint, /配套/);
+  assert.deepEqual(
+    JSON.parse(cli(root, ["guide", "bootstrap"], {
+      DASHBEAR_EXPERT_CLI: fileURLToPath(new URL("../dist/cli/main.js", import.meta.url)),
+    }).text).cli,
+    boot.cli,
+  );
   const all = await guide({ category: "all" });
   assert.doesNotMatch(JSON.stringify({ md, boot, snapshot, all }), retired);
   assert.ok(snapshot.entries.length);
@@ -67,7 +81,20 @@ test("会话根与命令行工作目录分离，拒绝串库、错误身份、�
   const boot = cli(root, ["guide", "bootstrap"]);
   assert.ok(boot.ok, boot.text);
   assert.doesNotMatch(boot.text, retired);
-  assert.doesNotMatch(cli(root, ["--help"]).text, retired);
+  assert.ok(!JSON.parse(boot.text).cli.commands.includes("doctor"));
+  const help = cli(root, ["--help"]);
+  assert.ok(help.ok, help.text);
+  assert.doesNotMatch(help.text, retired);
+  const helpCatalog = JSON.parse(help.text).catalog;
+  assert.deepEqual(
+    helpCatalog.commands.map((row) => row.command),
+    catalog.commands
+      .map((row) => row.command)
+      .filter((name) => name !== "doctor"),
+  );
+  assert.doesNotMatch(JSON.parse(help.text).help, /\ndoctor /);
+  assert.equal(cli(root, ["doctor"]).ok, false);
+  assert.equal(cli(root, ["schema", "doctor"]).ok, false);
   await fs.symlink(elsewhere, path.join(root, "work", "linked"), "junction");
   assert.equal(cli(root, ["check", "--file", "work/linked/a.drawio"]).ok, false);
   assert.deepEqual(await fs.readdir(elsewhere), []);

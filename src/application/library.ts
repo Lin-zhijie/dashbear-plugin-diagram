@@ -21,6 +21,8 @@ export const kind = z.enum([
   "hardware-timeline",
   "other",
 ]);
+const variantId = (name: string) =>
+  process.platform === "win32" ? name.toLowerCase() : name;
 const meta = z
   .object({
     key: z.string(),
@@ -30,6 +32,15 @@ const meta = z
     note: z.string(),
     chapter: z.string().optional(),
     renderedFormats: z.record(z.string(), z.string()).optional(),
+    variantSources: z
+      .record(
+        z.string(),
+        z.object({
+          baseSha256: z.string(),
+          variantSha256: z.string(),
+        }),
+      )
+      .optional(),
     previewFromSha256: z.string().optional(),
     editedBy: z.enum(["human", "ai"]),
     contentSha256: z.string(),
@@ -59,6 +70,8 @@ type Args = {
   xml?: string;
   force?: boolean;
   expect?: string;
+  baseSha256?: string;
+  variantSha256?: string;
 };
 const required = (s: string | undefined) => {
   if (!s) throw Error("缺少必需参数");
@@ -272,7 +285,9 @@ export async function library(
         return { items, distribution };
       const results = [];
       for (const row of items) {
-        const xml = (await state(row.key)).xml!;
+        // 列表与取源图之间可能有并发写入，展示内容和校验摘要必须来自同一次读取。
+        const snapshot = await state(row.key);
+        const xml = snapshot.xml!;
         // 其他编辑器可能写入压缩或损坏的 XML。体检应给出该图事实，其他页面仍可继续查看。
         let check, tip;
         try {
@@ -291,6 +306,8 @@ export async function library(
         }
         results.push({
           ...row,
+          actualSha256: snapshot.actual,
+          protected: snapshot.protected,
           ...(action === "show" ? { xml } : {}),
           check,
           ...tip,
@@ -308,6 +325,30 @@ export async function library(
           .map((f) => f.name.slice(0, -7)),
       };
     }
+    // 对照与采用共用同一读取路径。采用在写锁内重新核对两个文件。
+    const variantPath = (name: string) =>
+      item(key, "variants", segment(name) + ".drawio");
+    async function compare(s: Awaited<ReturnType<typeof state>>) {
+      const name = required(input.name);
+      if (!s.record || s.xml === null) throw Error("图示不存在 " + key);
+      const xml = await read(await variantPath(name));
+      if (!xml) throw Error("变体不存在 " + name);
+      if (action === "compare") checkXml(xml, s.record.palette);
+      const sources = s.record.variantSources;
+      const id = variantId(name);
+      const stored =
+        sources && Object.hasOwn(sources, id) ? sources[id] : undefined;
+      const variantSha256 = hash(xml);
+      return {
+        xml,
+        variantSha256,
+        baseSha256: stored?.baseSha256,
+        changed: !!stored && stored.variantSha256 !== variantSha256,
+        sourceXml: s.xml,
+        sourceSha256: s.actual,
+      };
+    }
+    if (action === "compare") return compare(await state(required(key)));
     if (!write) throw Error("不支持的操作 " + action);
     const setGroup = (name: string, k: string, remove = false) => {
       const g = groups.find((x) => x.name === name);
@@ -342,15 +383,21 @@ export async function library(
         getPalette(updated.palette);
         await atomic(s.rf, json(updated), s.raw);
       } else {
-        const variantPath = (name: string) =>
-          item(key, "variants", segment(name) + ".drawio");
-        const xml =
+        const proposal =
           action === "variant promote" || action === "adopt"
-            ? required(
-                (await read(await variantPath(required(input.name)))) ??
-                  undefined,
-              )
-            : required(input.xml);
+            ? await compare(s)
+            : undefined;
+        if (proposal && !input.force) {
+          if (
+            proposal.changed ||
+            (input.variantSha256 &&
+              input.variantSha256 !== proposal.variantSha256)
+          )
+            throw Error("候选已变化，请重新核对");
+          if (proposal.baseSha256 && proposal.baseSha256 !== s.actual)
+            throw Error("候选基于旧版，仅供对照，请根据最新主图重做");
+        }
+        const xml = proposal?.xml ?? required(input.xml);
         quality = checkXml(xml, input.palette ?? s.record?.palette ?? current);
         const variant =
           action === "variant add" ? required(input.name) : input.variant;
@@ -358,9 +405,22 @@ export async function library(
           if (!s.record) throw Error("请先创建源图");
           if (/^backup-/i.test(variant)) throw Error("backup- 为系统保留前缀");
           await atomic(await variantPath(variant), xml, null);
+          const variantSha256 = hash(xml);
+          if (input.baseSha256) {
+            const variantSources = {
+              ...s.record.variantSources,
+              [variantId(variant)]: {
+                baseSha256: input.baseSha256,
+                variantSha256,
+              },
+            };
+            await atomic(s.rf, json({ ...s.record, variantSources }), s.raw);
+          }
           return {
             key,
             variant,
+            variantSha256,
+            baseSha256: input.baseSha256,
             path: "diagrams/items/" + key + "/variants/" + variant + ".drawio",
           };
         }
@@ -407,6 +467,10 @@ export async function library(
             backup: "variants/" + backup + ".drawio",
             contentSha256: s.actual,
             editedBy: s.record?.editedBy,
+            ...(proposal && {
+              adoptedVariant: input.name,
+              adoptedSha256: proposal.variantSha256,
+            }),
           });
           // 先持久化备份指针，主文件若在两次写入间中断，哈希不符会触发保护。
           const saved = json({ ...s.record, history: record.history });

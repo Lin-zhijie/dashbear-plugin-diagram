@@ -5,9 +5,17 @@ import type {
   PluginMode,
   PluginRegistrationManifest,
 } from "@dashbear/plugin-sdk";
-import { Guidance, guideSchema } from "./application/guidance.js";
+import {
+  Guidance,
+  guideOutputSchema,
+  guideSchema,
+} from "./application/guidance.js";
 import { library } from "./application/library.js";
-import { render, saveEditorExports, savePreview } from "./application/render.js";
+import {
+  render,
+  saveEditorExports,
+  savePreview,
+} from "./application/render.js";
 import { runtime } from "./application/runtime.js";
 import { commands, hasCommand } from "./cli/catalog.js";
 const registration = JSON.parse(
@@ -34,8 +42,9 @@ export function createDashBearPlugin(
       {
         title: "绘图台指导",
         description:
-          "论文配图先用 category=bootstrap 读取绘图原则，entryId 阅读专题。命令见 dashbear-diagram --help。",
+          "论文配图先用 category=bootstrap 读取绘图原则，entryId 阅读专题。cli.commands 列出当前身份的全部命令，首次使用或版本变化时按 cli.help 核对配套目录。",
         inputSchema: guideSchema,
+        outputSchema: guideOutputSchema,
         annotations: { readOnlyHint: true, openWorldHint: false },
       },
       async (input) => {
@@ -80,18 +89,28 @@ export function createDashBearPlugin(
           return saveEditorExports(scope.workspaceRoot, payload);
         case "diagram.savePreview":
           return savePreview(scope.workspaceRoot, payload);
+        case "diagram.compare":
+          return library(
+            scope.workspaceRoot,
+            "compare",
+            z
+              .strictObject({ key: z.string(), name: z.string() })
+              .parse(payload),
+          );
         case "diagram.adopt": {
-          const { key, name, expectSha256 } = z
+          const { key, name, expectSha256, variantSha256 } = z
             .strictObject({
               key: z.string(),
               name: z.string(),
               expectSha256: z.string().length(64),
+              variantSha256: z.string().length(64).optional(),
             })
             .parse(payload);
           return library(scope.workspaceRoot, "adopt", {
             key,
             name,
             expect: expectSha256,
+            variantSha256,
           });
         }
         case "overview.summary":

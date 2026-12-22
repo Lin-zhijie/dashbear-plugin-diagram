@@ -6,6 +6,10 @@
 
 单击画廊卡片查看详情，双击进入编辑器。手动保存和自动保存都会更新画廊与详情预览。原有导出件保持不变。需要投稿文件时，点「导出」，勾选 SVG、PDF 或 PNG 后确认，可以一次选择多种格式。
 
+在支持页面聊天的宿主中，选中节点或连线就能围绕它们提问。助手只引用已保存版本。画布尚未保存时，页面只提示草稿状态，保存完成再提供选区。收到候选后，从编辑器点「对照变体」查看两版源图。主图已变化、变体被外部改过或画布有未保存更改时，只可对照。采用时会备份原图。独立版也可对照和采用变体。
+
+点页面对话齿轮，进入「助手指令」。按发送顺序查看各项内容，在「页面职责」修改[页面操作知识](page.md)，切换会话身份可核对常驻 Bot 和独立执行者各自收到的指令。启动指导的 `cli.commands` 给出当前身份能用的命令名。首次使用或换版后按 `cli.help` 核对配套程序，再按需查 `schema`。
+
 使用 Node.js 22.12 以上版本与 npm。构建默认读取 `C:\Program Files\draw.io\resources\app.asar`，固定为 draw.io Desktop 32.5.5.0。其他位置可设置 DASHBEAR_DRAWIO_ASAR 指向相同 SHA-256 的文件。脚本校验版本、摘要和内层 Apache 2.0 许可，提取 webapp 并为入口增加本地内容策略。静态资源仅在构建产物内，许可文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 命令行渲染需要 Windows 的 python 或其他系统的 python3 可导入 Playwright，并已有对应 Chromium 与 headless shell。doctor 只做路径探测，实际验收使用 npm run test:e2e。首次安装 npm 依赖需要可用的包源或缓存，编辑与渲染不依赖在线画图服务。在仓库根执行以下命令。
@@ -74,6 +78,7 @@ flowchart TD
 | diagram.create、diagram.update | key、xml 与可选元数据，update 带 variant 可另存 |
 | diagram.new、diagram.save | 新图排他创建，保存时传 key、xml、expectSha256，取自读取时的 actualSha256，写入后标记 human |
 | diagram.adopt | 用户确认后提交 key、name、expectSha256，备份后把变体设为人工主图 |
+| diagram.compare | 用 key、name 读取两版 XML、sourceSha256、variantSha256 和可选 baseSha256。采用时把对照所得 variantSha256 一并传给 diagram.adopt |
 | diagram.render | 传 key、可选 formats 和 variant，或使用 allStale 批量修复 |
 | diagram.savePreview | 传 key、expectSha256 和 png 数据 URL，仅保存当前源图的预览缓存 |
 | diagram.saveExports | 传 key、expectSha256 和 files 中的 png、svg 数据 URL，旧摘要拒绝写入 |
@@ -100,6 +105,8 @@ flowchart TD
 ```
 
 作者保存过或实测摘要与记录不同，AI 更新和变体提升均受保护。先另存变体，确认替换意图后才用 CLI 的 --force。强制覆盖和编辑器保存会先把原文放入 variants/backup-时间戳.drawio，记录历史，再替换源图。恢复时按 history 的备份名去掉 .drawio 后缀，用 variant promote --key fig1 --name 备份名；若主图仍受保护，同样需要确认后加 --force。
+
+页面改图时，从 `show --key fig1 --json` 取得 actualSha256，另存时使用 `variant add --key fig1 --name v2 --file branch.drawio --base-sha256 <读取时的摘要>`。变体写入后在 record.json 的 variantSources 中保留来源和候选摘要。若等待期间主图变化，候选仍可查看。未记录来源的旧变体和备份可从画廊详情手动确认恢复。
 
 写入使用库级排他锁、逐级拒绝链接、同目录临时文件与旧文比对。单文件可原子发布，多文件写入发生中断时应核对源图、记录和备份再操作。锁繁忙先核对持锁进程，程序不会自动抢锁。外部编辑器不受该锁调度。
 

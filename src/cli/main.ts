@@ -8,7 +8,7 @@ import { checkXml, MAX_XML } from "../core/diagram-check.js";
 import { Guidance } from "../application/guidance.js";
 import { render } from "../application/render.js";
 import { doctor } from "../application/runtime.js";
-import { parseArgs, catalog, schemaFor } from "./catalog.js";
+import { parseArgs, scopedCatalog, schemaFor } from "./catalog.js";
 
 function inside(parent: string, file: string) {
   const rel = path.relative(parent, file);
@@ -59,14 +59,15 @@ async function main(argv: string[]) {
         flags.file = await within(session, ...parts);
       }
     }
-    if (command === "doctor")
+    if (!scopedCatalog(true).commands.some(row => row.command === (command === "schema" && flags.command ? flags.command : command)))
       throw Error("会话中请使用 guide bootstrap 核对方法");
   }
   if (flags.help) {
+    const table = scopedCatalog(expert);
     const rows =
       argv[0]?.startsWith("--") || !argv.length
-        ? catalog.commands
-        : catalog.commands.filter((c) => c.command === command);
+        ? table.commands
+        : table.commands.filter((c) => c.command === command);
     const help = rows
       .map((c) => c.command + "  " + c.title + "\n  " + c.examples[0])
       .join("\n");
@@ -74,7 +75,7 @@ async function main(argv: string[]) {
       console.log(help);
       return;
     }
-    return { help, catalog };
+    return { help, catalog: table };
   }
   const provider = new Guidance("standalone", undefined, expert);
   if (command === "schema") return schemaFor(String(flags.command));
