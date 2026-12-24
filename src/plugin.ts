@@ -89,6 +89,9 @@ export function createDashBearPlugin(
           return saveEditorExports(scope.workspaceRoot, payload);
         case "diagram.savePreview":
           return savePreview(scope.workspaceRoot, payload);
+        case "diagram.gallery":
+          z.strictObject({}).parse(payload ?? {});
+          return library(scope.workspaceRoot, "gallery");
         case "diagram.compare":
           return library(
             scope.workspaceRoot,

@@ -8,17 +8,22 @@ import { atomic, read, json, locked, within } from "../core/storage.js";
 import { scopedCatalog } from "../cli/catalog.js";
 import type { PluginGuidanceSnapshot, PluginMode } from "@dashbear/plugin-sdk";
 
-const method =
-  "先写一句读者要看懂的结论。用未压缩 draw.io XML 保留可编辑结构。用色盲友好、高对比的少量语义色，颜色之外还有形状与标签。约 75% 是信息密度参考，留白要有分组作用。让流程和箭头引导视线，长解释回到图注。同一主题尝试 3–5 类真正不同的构图，保留备选后再取舍。人工图和外改图另存变体。按 entryIndex 选读专题。";
+const method = [
+  "绘图台通过 1 个引导 MCP 工具 diagram_get_guidance 暴露原则与专题，全部建图、改图、变体、体检与渲染操作统一走 dashbear-diagram CLI（首次使用或版本变化先运行 cli.help 核对配套命令入口与完整参数，避免命中 PATH 旧版）。",
+  "创作原则：先写一句读者要看懂的核心结论；产出未压缩可编辑 draw.io XML；采用色盲友好、高对比的少量语义色并辅以形状/线型/标签；约 75% 信息密度为试排参考；复杂主题尝试 3–5 种不同构图并保留候选变体。",
+  "命令分组速查（精确列表见 cli.commands，参数查 schema <命令> --json）：读写查询 create / add / import / update / list / find / show / annotate / sync；变体 variant list / add / promote；体检与渲染 check / render；分组与色板 group * / palette *；引导 guide / schema。",
+  "改已有图流程：先用 show --key <key> --json 核对已保存主图的 actualSha256、页和选区（页面提问不含画布未保存草稿）；将修改写入草稿后用 variant add --key <key> --name <名称> --file <草稿> --base-sha256 <读取时的actualSha256> 另存候选，提醒用户在「对照变体」检查并采用。按 entryIndex 选读专题。",
+].join("\n\n");
 const philosophy =
-  method + "长期图归工作区 diagrams/items/<key>/，过程取舍归当前任务。";
+  method + "\n\n资产归属：长期可编辑源图、变体与导出件保存在工作区 diagrams/items/<key>/，过程取舍与核查依据记录在当前 Run。";
 const expertMethod =
   method +
-  "即使尚未关联 Run，也可直接读写本课题 diagrams/。CLI 自动在 diagrams/items/<key>/ 保存源图和导出件。交付时提供文件路径。";
+  "\n\n专家工作区：可直接读写本课题 diagrams/（未关联 Run 也可工作），省略 --root；草稿放会话私有目录，CLI 自动维护 diagrams/items/<key>/ 下的源图与导出件；交付时提供实际路径与候选名。";
 const instructions = [
-  "只写工作区内 diagrams 的受控路径。",
-  "人工精修或外改图不得静默覆盖。",
-  "未渲染不得声称已目视验收。",
+  "仅写入工作区内 diagrams/ 受控路径；人工精修或外部修改过的主图不得静默覆盖或强行转正，必须另存变体。",
+  "改图后须重新渲染导出并核对版本；未完成渲染与目视复核不得声称已目视验收。",
+  "多页源图不适用自动单页导出，需要单页成品时先拆分再导出。",
+  "在嵌入模式交付或引用某张科研图示时，优先通过主干 research_get_topic(topicId, link={type:\"plugin\", pluginId:\"diagram\", kind:\"diagram\", key:\"<key>\"}) 生成可点击产物链接，便于研究者在侧栏预览成品图或一键进绘图台编辑。",
 ];
 const topics = [
   ["palette-and-semantics", "语义配色", "对照色位与文字背景", "配色", "对比度"],
@@ -182,7 +187,8 @@ export class Guidance {
       philosophyOverridden: !!data.customPhilosophy,
       instructions: this.expert
         ? [
-            "省略 --root。草稿放在会话私有目录。可在多个关联 Run 内直接工作，其余改动优先使用 Patch。",
+            "省略 --root；草稿放会话私有目录，本课题 diagrams/ 与关联 Run 可直接读写，其余课题改动优先走 Patch；专家模式下 doctor 已禁用。",
+            "人工精修或外部修改过的主图不得静默覆盖或强行转正，必须先核对 actualSha256 并另存变体。",
             ...instructions.slice(1),
           ]
         : instructions,

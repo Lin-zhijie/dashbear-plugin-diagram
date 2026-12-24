@@ -83,6 +83,21 @@ const optionalDir = async (file: string) =>
     throw e;
   });
 const products = ["thumb.png", "exports/figure.svg", "exports/figure.pdf"];
+// 只复用画廊的纯 XML 体检，不留源图、路径或记录。摘要始终来自本次磁盘读取。
+const galleryChecks = new Map<string, ReturnType<typeof checkXml>>();
+function galleryCheck(xml: string, digest: string, palette: string) {
+  const id = digest + ":" + palette;
+  const cached = galleryChecks.get(id);
+  if (cached) return structuredClone(cached);
+  const check = checkXml(xml, palette);
+  if (JSON.stringify(check).length <= 64 * 1024) {
+    if (galleryChecks.size >= 256)
+      galleryChecks.delete(galleryChecks.keys().next().value!);
+    galleryChecks.set(id, structuredClone(check));
+  }
+  return check;
+}
+
 const mutations = new Set([
   "create",
   "add",
@@ -154,13 +169,16 @@ export async function library(
     }
     async function list() {
       const result = [];
+      const checking = ["check", "show", "gallery"].includes(action);
+      const manual = groups.filter((g) => !g.diagramType).map((g) => g.name);
       for (const d of await optionalDir(await file("items"))) {
         if (d.isSymbolicLink()) throw Error("拒绝符号链接 " + d.name);
         if (!d.isDirectory()) continue;
         const s = await state(d.name);
-        if (!s.record) continue;
+        if (!s.record || s.xml === null || s.actual === null) continue;
         const missing: string[] = [],
           stale: string[] = [];
+        let previewVersion: string | undefined;
         for (const rel of products) {
           const st = await fs
             .stat(await item(d.name, ...rel.split("/")))
@@ -172,6 +190,8 @@ export async function library(
             s.record.renderedFormats?.[rel.split(".").at(-1)!] !== s.actual
           )
             stale.push(rel);
+          else if (rel === "thumb.png")
+            previewVersion = st.mtimeMs + "-" + st.size;
         }
         // 已导出的高清 PNG 仍可直接使用。保存预览与正式导出分别判断是否过期。
         let previewFile: "thumb.png" | "preview.png" | null = null;
@@ -183,11 +203,15 @@ export async function library(
             .catch((e) => {
               if (e.code !== "ENOENT") throw e;
             });
-          if (preview?.isFile()) previewFile = "preview.png";
+          if (preview?.isFile()) {
+            previewFile = "preview.png";
+            previewVersion = preview.mtimeMs + "-" + preview.size;
+          }
         }
-        result.push({
+        const row = {
           ...s.record,
           previewFile,
+          ...(action === "gallery" && { previewVersion }),
           actualSha256: s.actual,
           protected: s.protected,
           groups: members(s.record),
@@ -196,6 +220,28 @@ export async function library(
           variantCount: (
             await optionalDir(await item(d.name, "variants"))
           ).filter((v) => v.isFile() && v.name.endsWith(".drawio")).length,
+        };
+        if (!checking || (key && key !== row.key)) {
+          result.push(row);
+          continue;
+        }
+        // 体检、保护标志、展示内容和摘要来自同一份 XML。外部损坏只影响该图。
+        let check, tip;
+        try {
+          check =
+            action === "gallery"
+              ? galleryCheck(s.xml, s.actual, row.palette)
+              : checkXml(s.xml, row.palette);
+          tip = nextFor(root, row.key, check, [...missing, ...stale], row.groups, manual);
+        } catch (e) {
+          check = { valid: false, error: (e as Error).message };
+          tip = { next: "dashbear-diagram guide entry drawio-xml-craft" };
+        }
+        result.push({
+          ...row,
+          ...(action === "show" ? { xml: s.xml } : {}),
+          check,
+          ...tip,
         });
       }
       return result;
@@ -232,9 +278,10 @@ export async function library(
     if (action === "palette list") return { active: current, palettes };
     if (action === "palette show") return getPalette(input.palette ?? current);
     if (action === "palette set") getPalette(required(input.palette));
-    if (action === "group list") {
+    if (action === "group list" || action === "gallery") {
       const rows = await list();
       return {
+        ...(action === "gallery" && { items: rows, active: current, palettes }),
         groups: groups.map((g) => ({
           ...g,
           keys: rows.filter((r) => r.groups.includes(g.name)).map((r) => r.key),
@@ -247,7 +294,7 @@ export async function library(
       groups.push({ name, keys: [], diagramType: input.diagramType });
     }
     if (
-      ["list", "find", "overview.summary", "check", "show"].includes(action)
+      ["list", "find", "overview.summary", "object.preview", "check", "show"].includes(action)
     ) {
       const rows = await list();
       const distribution = Object.fromEntries(
@@ -269,6 +316,25 @@ export async function library(
             },
           ],
         };
+      if (action === "object.preview") {
+        const target = rows.find((r) => r.key === key);
+        if (!target) return { preview: null };
+        const candidates = [
+          !target.missing.includes("exports/figure.svg") ? "exports/figure.svg" : null,
+          target.previewFile,
+          !target.missing.includes("thumb.png") ? "thumb.png" : null,
+        ].filter((v): v is string => !!v);
+        const rel = candidates[0] ? `diagrams/items/${target.key}/${candidates[0]}` : null;
+        if (!rel) return { preview: null };
+        return {
+          preview: {
+            kind: "image",
+            title: target.title || target.key,
+            subtitle: [target.diagramType, target.note].filter(Boolean).join(" · ") || undefined,
+            path: rel,
+          },
+        };
+      }
       const items = rows.filter(
         (r) =>
           (!key || key === r.key) &&
@@ -283,39 +349,9 @@ export async function library(
       if (key && !items.length) throw Error("图示不存在 " + key);
       if (action === "list" || action === "find")
         return { items, distribution };
-      const results = [];
-      for (const row of items) {
-        // 列表与取源图之间可能有并发写入，展示内容和校验摘要必须来自同一次读取。
-        const snapshot = await state(row.key);
-        const xml = snapshot.xml!;
-        // 其他编辑器可能写入压缩或损坏的 XML。体检应给出该图事实，其他页面仍可继续查看。
-        let check, tip;
-        try {
-          check = checkXml(xml, row.palette);
-          tip = nextFor(
-            root,
-            row.key,
-            check,
-            [...row.missing, ...row.stale],
-            row.groups,
-            groups.filter((g) => !g.diagramType).map((g) => g.name),
-          );
-        } catch (e) {
-          check = { valid: false, error: (e as Error).message };
-          tip = { next: "dashbear-diagram guide entry drawio-xml-craft" };
-        }
-        results.push({
-          ...row,
-          actualSha256: snapshot.actual,
-          protected: snapshot.protected,
-          ...(action === "show" ? { xml } : {}),
-          check,
-          ...tip,
-        });
-      }
       return key
-        ? { ...results[0], distribution }
-        : { items: results, distribution };
+        ? { ...items[0], distribution }
+        : { items, distribution };
     }
     if (action === "variant list") {
       const files = await optionalDir(await item(key, "variants"));

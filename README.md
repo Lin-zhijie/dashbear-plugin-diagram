@@ -76,6 +76,7 @@ flowchart TD
 | 动作 | 输入与回执 |
 |---|---|
 | overview.summary、diagram.list、diagram.find | 概览指标、图示摘要、分组、缺件和课题类型分布 |
+| diagram.gallery | 一次读取返回画廊图示和体检、分组成员、色板与当前默认项，源图摘要按磁盘内容重新计算 |
 | diagram.show、diagram.check | key 指定图，show 还返回 xml 与 actualSha256，check 可省略 key |
 | diagram.create、diagram.update | key、xml 与可选元数据，update 带 variant 可另存 |
 | diagram.new、diagram.save | 新图排他创建，保存时传 key、xml、expectSha256，取自读取时的 actualSha256，写入后标记 human |

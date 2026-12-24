@@ -32,7 +32,7 @@ export function previewFile(row: Row) {
     ? null
     : "thumb.png";
 }
-export function Preview({ row, version }: { row: Row; version: number }) {
+export function Preview({ row }: { row: Row }) {
   const file = previewFile(row);
   return (
     <div className="preview">
@@ -46,7 +46,11 @@ export function Preview({ row, version }: { row: Row; version: number }) {
       ) : (
         <img
           alt={row.title + " 缩略图"}
-          src={thumbnail(row.key, file, String(version))}
+          src={thumbnail(
+            row.key,
+            file,
+            row.actualSha256 + "-" + (row.previewVersion ?? ""),
+          )}
         />
       )}
     </div>

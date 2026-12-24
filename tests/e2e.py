@@ -97,9 +97,11 @@ def run(root, out):
             tab.set_default_timeout(14000)
             errors = []
             renders = []
+            bridge_calls = []
             def track(request):
                 if request.url.endswith("/api/bridge/invoke") and request.method == "POST":
                     body = request.post_data_json
+                    bridge_calls.append(body["action"])
                     if body["action"] in ("diagram.render", "diagram.saveExports"):
                         renders.append(body["payload"])
             tab.on("request", track)
@@ -116,6 +118,7 @@ def run(root, out):
                 raise AssertionError(expr)
             tab.goto(url)
             wait("document.querySelector('article img')?.naturalWidth>750")
+            assert bridge_calls == ["diagram.gallery"], bridge_calls
             def dimensions():
                 return tab.locator("article").first.evaluate("""card => [card, card.querySelector('.preview'), card.querySelector('.heading')].map(e=>[e.offsetWidth,e.offsetHeight])""")
             card = tab.locator("article").first

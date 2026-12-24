@@ -109,9 +109,10 @@ function App() {
     [state, setState] = useState(""),
     [query, setQuery] = useState("");
   const [key, setKey] = useState(""),
-    [busy, setBusy] = useState(false),
+    [operation, setOperation] = useState<"refresh" | "action">(),
     [message, setMessage] = useState(""),
     [draft, setDraft] = useState<Draft>();
+  const busy = !!operation;
   const [modal, setModal] = useState(""),
     [showFilters, setShowFilters] = useState(() => window.innerWidth >= 920),
     [list, setList] = useState(false),
@@ -120,6 +121,8 @@ function App() {
   const [exportTarget, setExportTarget] = useState<ExportTarget>();
   const [editorVersion, setEditorVersion] = useState(0);
   const detailLocked = useRef(false);
+  const running = useRef(false);
+  const refreshPending = useRef(false);
   const gallery = useRef<HTMLElement>(null);
   const pendingDetail = useRef<number>(undefined);
   const cancelDetail = () => window.clearTimeout(pendingDetail.current);
@@ -135,36 +138,45 @@ function App() {
     return () => clearTimeout(t);
   }, [message]);
   async function refresh() {
-    const [workspace, figures, folders, colors] = await Promise.all([
+    refreshPending.current = false;
+    const [workspace, snapshot] = await Promise.all([
       ready,
-      invoke<{ items: Row[] }>("diagram.check"),
-      invoke<{ groups: Group[] }>("group.list"),
-      invoke<{ palettes: Palette[]; active: string }>("palette.list"),
+      invoke<{
+        items: Row[];
+        groups: Group[];
+        palettes: Palette[];
+        active: string;
+      }>("diagram.gallery"),
     ]);
+    if (refreshPending.current) return;
     setLoadFailed(false);
     setRoot(workspace);
-    setRows(figures.items);
-    setGroups(folders.groups);
-    setPalettes(colors.palettes);
-    setActive(colors.active);
-    setVersion(Date.now());
+    setRows(snapshot.items);
+    setGroups(snapshot.groups);
+    setPalettes(snapshot.palettes);
+    setActive(snapshot.active);
+    setVersion((v) => v + 1);
   }
   async function run(fn: () => Promise<unknown>, msg?: string) {
-    if (busy) return;
-    setBusy(true);
+    if (running.current) return;
+    running.current = true;
+    setOperation(fn === refresh ? "refresh" : "action");
     setMessage("");
+    let completed = false;
     try {
       await fn();
+      completed = true;
       if (msg) {
         await refresh();
         setMessage(msg);
       }
     } catch (e) {
       if (!version) setLoadFailed(true);
-      if (msg) await refresh().catch(() => {});
+      if (msg && !completed) await refresh().catch(() => {});
       setMessage(String(e));
     } finally {
-      setBusy(false);
+      running.current = false;
+      setOperation(undefined);
     }
   }
   const [request, setRequest] = useState<OpenObject>();
@@ -184,8 +196,12 @@ function App() {
   useEffect(() => {
     if (draft || modal || exportTarget) return;
     const update = () => {
-      if (!detailLocked.current) void run(refresh);
+      if (detailLocked.current) return;
+      // React 提交 busy 之前也可能收到连续通知。已有读取期间的变更合并到下一次刷新。
+      if (running.current) refreshPending.current = true;
+      else void run(refresh);
     };
+    if (!busy && refreshPending.current) update();
     window.addEventListener("gallery-refresh", update);
     return () => window.removeEventListener("gallery-refresh", update);
   }, [draft, modal, exportTarget, busy, version]);
@@ -221,6 +237,7 @@ function App() {
     };
     if (draft || modal || exportTarget || detailLocked.current)
       return fail("请先完成当前编辑或关闭对话框，再打开图示");
+    if (running.current || refreshPending.current) return;
     if (loadFailed) return fail("画廊加载失败");
     if (!version || busy) return;
     const id = objectKey(request);
@@ -672,7 +689,7 @@ function App() {
                   aria-label={"查看 " + r.title}
                   aria-description="单击查看详情，双击编辑"
                 >
-                  <Preview row={r} version={version} />
+                  <Preview row={r} />
                 </button>
                 <section>
                   <button className="heading">
@@ -861,7 +878,7 @@ function App() {
           </form>
         </div>
       )}
-      {(busy || message) && (
+      {(operation === "action" || message) && (
         <div className="toast" role="status">
           {busy ? (
             <>

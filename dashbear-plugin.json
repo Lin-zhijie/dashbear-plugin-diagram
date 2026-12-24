@@ -3,7 +3,7 @@
   "id": "diagram",
   "displayName": "绘图台",
   "standaloneName": "绘图台",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "论文结构图与流程图工作台，管理可编辑源图、变体和视觉体检。",
   "workspaceDir": "diagrams",
   "expert": {
@@ -23,7 +23,7 @@
       "图示精修与体检"
     ],
     "assetLocation": "<课题工作区>/diagrams/",
-    "bootstrapTool": "diagram_get_guidance",
+    "bootstrapTool": "diagram_get_guidance(category=\"bootstrap\")",
     "tools": [
       "diagram_get_guidance"
     ]

@@ -24,6 +24,7 @@ def verify_page(context, url, root, cli, file, out):
     const send=msg=>frames[0].postMessage({protocol,instanceId,...msg},location.origin);
     window.reports=[];
     window.results=[];
+    window.galleryReads=0;
     window.emit=(event,payload)=>send({type:'event',event,payload});
     window.onmessage=async e=>{
       if(e.source!==frames[0]||e.origin!==location.origin||e.data.protocol!==protocol)return;
@@ -35,6 +36,7 @@ def verify_page(context, url, root, cli, file, out):
       if(type==="event" && event==="page-context") reports.push(payload);
       if(type==="event" && event==="open-object-result") results.push({...payload,visible:reports.at(-1)?.key});
       if(method==="invoke"){
+        if(params.action==="diagram.gallery") galleryReads++;
         if(window.failSave && params.action==="diagram.save"){
           send({type:"res",reqId,ok:false,error:{message:"模拟保存失败"}});
           return;
@@ -42,6 +44,10 @@ def verify_page(context, url, root, cli, file, out):
         const workspaceRoot=(await (await fetch('/api/state')).json()).workspaceRoot;
         const response=await fetch('/api/bridge/invoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({workspaceRoot,...params})});
         const result=await response.json();
+        if(params.action==="diagram.gallery" && window.holdGallery){
+          window.holdGallery=false;
+          await new Promise(resolve=>window.releaseGallery=resolve);
+        }
         send({type:"res",reqId,ok:response.ok,result,error:{message:result.error}});
       }
     }
@@ -58,6 +64,18 @@ def verify_page(context, url, root, cli, file, out):
         wait('reports.at(-1)?.key==="fig1"')
         wait('results.at(-1)?.requestId==="init"')
         assert host.evaluate('results.at(-1)') == dict(requestId="init", ok=True, key="fig1", visible="fig1")
+        assert host.evaluate("galleryReads") == 1
+        thumb = plugin.locator(".drawer img").get_attribute("src")
+        # 第一次读取后才出现新分组。通知合并为一次追读，既不并发覆盖，也不丢变更。
+        host.evaluate('window.holdGallery=true; emit("refresh")')
+        wait("!!window.releaseGallery")
+        cli("group", "create", "--group", "更新测试")
+        host.evaluate('for(let i=0;i<5;i++) emit("refresh"); emit("open-object",{requestId:"queued",key:"fig1"})')
+        host.evaluate('releaseGallery()')
+        plugin.get_by_role("navigation").get_by_text("更新测试").wait_for()
+        wait('results.at(-1)?.requestId==="queued" && results.at(-1).ok')
+        assert host.evaluate("galleryReads") == 3
+        assert plugin.locator(".drawer img").get_attribute("src") == thumb
         host.evaluate('emit("open-object",{requestId:"conflict",key:"other",path:"diagrams/items/fig1/diagram.drawio"})')
         wait('results.at(-1)?.requestId==="conflict" && results.at(-1).ok===false')
         host.evaluate('emit("open-object",{requestId:"absent",path:"diagrams/items/fig1/variants/missing.drawio"})')

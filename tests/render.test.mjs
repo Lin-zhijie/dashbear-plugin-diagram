@@ -65,6 +65,13 @@ test("保存预览只更新当前源图的缓存，保留各格式导出状态",
   const current = await show();
   assert.equal(current.previewFile, "preview.png");
   assert.equal(current.previewFromSha256, hash(xml));
+  const previewVersion = async () => (await call("diagram.gallery")).items[0].previewVersion;
+  const version = await previewVersion();
+  assert.ok(version);
+  assert.equal(await previewVersion(), version);
+  const earlier = new Date(Date.now() - 60_000);
+  await fs.utimes(preview, earlier, earlier);
+  assert.notEqual(await previewVersion(), version);
   assert.equal(current.renderedFormats, undefined);
   assert.equal(current.renderedFromSha256, undefined);
   assert.deepEqual(current.missing, before.missing);

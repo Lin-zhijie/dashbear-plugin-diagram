@@ -224,6 +224,7 @@ export type Row = {
   groups: string[];
   actualSha256: string;
   previewFile?: "thumb.png" | "preview.png" | null;
+  previewVersion?: string;
   missing: string[];
   stale: string[];
   variantCount: number;

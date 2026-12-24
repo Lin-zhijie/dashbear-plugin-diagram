@@ -165,7 +165,7 @@ export function Drawer({
       </div>
       <div className="drawer-scroll">
         <fieldset disabled={busy}>
-          <Preview row={r} version={version} />
+          <Preview row={r} />
           <section className="metadata">
             <label>
               标题
