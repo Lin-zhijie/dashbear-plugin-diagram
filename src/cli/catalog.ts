@@ -45,6 +45,14 @@ const save = {
   ...edit,
   group: group.optional(),
   expect: text.optional(),
+  baseSha256: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional()
+    .describe("乐观锁：覆写已验收主图时必须匹配当前 actualSha256"),
+  fallbackVariant: name
+    .optional()
+    .describe("若主图已验收保护，自动降级保存为该名称的候选变体而不报错"),
   force,
 };
 const filter = {
@@ -113,6 +121,47 @@ export const commands: Record<string, ReturnType<typeof cmd>> = {
         .describe("严格门禁模式：gate=fail 时退出码为 2"),
     },
     "--key fig1 --strict",
+  ),
+  "audit-deck": cmd(
+    "跨图系列防撞体检（检测连续构图原型或主题色板同质化）",
+    {
+      group: group.optional().describe("按分组过滤"),
+      chapter: z.string().optional().describe("按章节关键字过滤"),
+      maxConsecutive: z
+        .number()
+        .int()
+        .min(2)
+        .max(10)
+        .optional()
+        .describe("触发连续同质告警的阈值（默认 3）"),
+    },
+    "--max-consecutive 3",
+  ),
+  "asset crop-pdf": cmd(
+    "从公开论文/白皮书 PDF 裁剪 300 DPI 高清 PNG 并登记溯源清单",
+    {
+      pdf: text.describe("源 PDF 文件路径"),
+      page: z.number().int().min(1).optional().describe("1-based 页码（默认 1）"),
+      rect: text
+        .optional()
+        .describe("裁剪区域 x0,y0,x1,y1（0-1 归一化比例或 PDF pt 坐标）"),
+      dpi: z.number().int().min(72).max(600).optional().describe("输出 DPI（默认 300）"),
+      out: text.optional().describe("输出 PNG 路径（提供 --key 时可省略）"),
+      key: key.optional().describe("关联图示标识，自动写入 sources/assets-manifest.json"),
+      sourceNote: z.string().optional().describe("公开出处/论文年份说明"),
+    },
+    "--pdf paper.pdf --page 1 --dpi 300 --out fig.png",
+  ),
+  "asset embed-pack": cmd(
+    "将位图优化压缩为 <1.8 MB 的无分号 draw.io data-URI 样式串（自动锁 aspect=fixed）",
+    {
+      image: text.describe("源图片文件路径（PNG/JPG/WEBP）"),
+      maxWidth: z.number().int().min(200).max(4000).optional().describe("最大像素宽（默认 1800）"),
+      key: key.optional().describe("关联图示标识，自动登记 sources/assets-manifest.json"),
+      sourceNote: z.string().optional().describe("出处或说明"),
+      outStyleFile: text.optional().describe("可选：将 draw.io style 串写出到文件"),
+    },
+    "--image figure.png",
   ),
   list: cmd("列出图示", filter),
   find: cmd("按关键词搜索", { ...filter, query: text }, "--query fig"),

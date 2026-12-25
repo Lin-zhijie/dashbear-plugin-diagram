@@ -21,6 +21,7 @@ import {
   listPatternsForWorkspace,
   showPatternForWorkspace,
 } from "../application/pattern-service.js";
+import { cropPdfAsset, packEmbedImage } from "../application/assets.js";
 import {
   compileDiagramIr,
   type CompilerEngineName,
@@ -120,7 +121,7 @@ async function main(argv: string[]) {
         path.relative(root, path.resolve(session, String(flags.root))))
     )
       throw Error("不能切换绘图工作区");
-    for (const pathKey of ["file", "out"] as const) {
+    for (const pathKey of ["file", "out", "pdf", "image", "outStyleFile"] as const) {
       if (typeof flags[pathKey] === "string") {
         flags[pathKey] = await resolveExpertFile(
           flags[pathKey] as string,
@@ -190,6 +191,26 @@ async function main(argv: string[]) {
     });
   if (command === "render") return render(root, flags);
 
+  if (command === "asset crop-pdf") {
+    return cropPdfAsset(root, {
+      pdf: String(flags.pdf),
+      page: flags.page as number | undefined,
+      rect: flags.rect as string | undefined,
+      dpi: flags.dpi as number | undefined,
+      out: flags.out as string | undefined,
+      key: flags.key as string | undefined,
+      sourceNote: flags.sourceNote as string | undefined,
+    });
+  }
+  if (command === "asset embed-pack") {
+    return packEmbedImage(root, {
+      image: String(flags.image),
+      maxWidth: flags.maxWidth as number | undefined,
+      key: flags.key as string | undefined,
+      sourceNote: flags.sourceNote as string | undefined,
+      outStyleFile: flags.outStyleFile as string | undefined,
+    });
+  }
   if (command === "pattern list") {
     return listPatternsForWorkspace(root, {
       scene: flags.scene as string | undefined,

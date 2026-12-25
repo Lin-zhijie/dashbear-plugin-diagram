@@ -98,7 +98,15 @@ export async function startServer(
           previewToken = randomUUID();
           return send(200, { workspaceRoot });
         }
-        if (body.workspaceRoot !== workspaceRoot)
+        const reqRoot =
+          typeof body.workspaceRoot === "string"
+            ? await fs.realpath(body.workspaceRoot).catch(() => path.resolve(body.workspaceRoot))
+            : "";
+        const sameRoot =
+          process.platform === "win32"
+            ? reqRoot.toLowerCase() === workspaceRoot.toLowerCase()
+            : reqRoot === workspaceRoot;
+        if (!sameRoot)
           return send(409, { error: "工作区已切换，请刷新" });
         if (body.action === "diagram.openFolder") {
           const dir = await within(

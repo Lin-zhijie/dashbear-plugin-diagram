@@ -168,7 +168,7 @@ test("外改压缩图报告格式事实，保留其他图示的可读性", async
   const broken = items.find((r) => r.key === "fig1");
   assert.equal(broken.check.valid, false);
   assert.equal(broken.protected, true);
-  assert.match(broken.next, /drawio-xml-craft/);
+  assert.match(broken.next, /general-primitives-and-craft/);
   assert.equal(items.find((r) => r.key === "fig2").check.valid, true);
 });
 test("画廊每图只读一次，按实测源图和色板复用体检，实时更新分组、变体和保护状态", async (t) => {
@@ -216,7 +216,7 @@ test("画廊每图只读一次，按实测源图和色板复用体检，实时�
   assert.equal(broken.actualSha256, hash(bad));
   assert.equal(broken.protected, true);
   assert.equal(broken.check.valid, false);
-  assert.match(broken.next, /drawio-xml-craft/);
+  assert.match(broken.next, /general-primitives-and-craft/);
   await assert.rejects(call("diagram.save", { key, xml, expectSha256: hash(xml) }), /已变化/);
   await assert.rejects(call("diagram.gallery", { root: ".." }));
 });

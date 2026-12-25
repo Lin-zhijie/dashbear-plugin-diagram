@@ -257,6 +257,8 @@ export function normalizeProfile(
 export type IssueCode =
   | "xml-invalid"
   | "invalid-data-uri-semicolon"
+  | "raw-html-without-flag"
+  | "embedded-image-audit"
   | "dangling-edge"
   | "true-overlap"
   | "missing-geometry"
@@ -289,11 +291,31 @@ export interface CheckIssue {
   suggestion: string;
 }
 
+export interface PatternConstraintOverlay {
+  targetWidthMm?: number;
+  minRenderedFontPt?: number;
+  nodeWarn?: number;
+  nodeFail?: number;
+  totalWarn?: number;
+  totalFail?: number;
+  fillWarn?: number;
+  fillFail?: number;
+  maxNesting?: number;
+  requirePrimaryFlow?: boolean;
+  exemptCardWall?: boolean;
+  requirePhotoSlots?: boolean;
+  requireSourceAttribution?: boolean;
+  requireAspectFixed?: boolean;
+  forbidCandyColors?: boolean;
+  allowedPaletteFamilies?: string[];
+}
+
 export interface CheckOptions {
   profile?: string;
   diagramType?: string;
   track?: VisualTrack;
   targetWidthMm?: number;
+  patternConstraints?: PatternConstraintOverlay;
 }
 
 type Attr = Record<string, string>;
@@ -614,6 +636,7 @@ function inspect(
   rule: ProfileRule,
   targetWidthMm: number,
   track: VisualTrack,
+  minRenderedFontPt?: number,
 ) {
   const byId = new Map(page.map((c) => [c.a.id, c]));
   const stylesById = new Map(page.map((c) => [c.a.id, parseStyle(c.a.style)]));
@@ -638,8 +661,18 @@ function inspect(
   const fontSlightlySmallCells: string[] = [];
   const imageNodes: string[] = [];
   const invalidDataUriCells: string[] = [];
-  const fontErrThresholdPt = track === "proposal-clean" ? 7 : 6;
-  const fontWarnThresholdPt = track === "proposal-clean" ? 8 : 6;
+  const fontWarnThresholdPt =
+    minRenderedFontPt && minRenderedFontPt > 0
+      ? minRenderedFontPt
+      : track === "proposal-clean"
+        ? 8
+        : 6;
+  const fontErrThresholdPt =
+    minRenderedFontPt && minRenderedFontPt > 0
+      ? Math.max(6, Math.round((minRenderedFontPt - 1) * 10) / 10)
+      : track === "proposal-clean"
+        ? 7
+        : 6;
   const used = new Set<string>();
   const rawFills = new Set<string>();
   const semanticFills = new Set<string>();
@@ -873,6 +906,14 @@ function inspect(
       ? Math.min(0.75, targetPtWidth / allGeom.width)
       : 0.75;
 
+  const rawHtmlWithoutFlagCells: string[] = [];
+  const embeddedImgMissingAspect: string[] = [];
+  const embeddedImgOversize: Array<{ id: string; bytes: number }> = [];
+  const embeddedImgLowDpi: Array<{ id: string; dpi: number }> = [];
+  const RAW_HTML_TAG_RE = /<(?:br\s*\/?|\/?(?:b|i|u|font|div|span|p|sub|sup|strong|em)\b[^>]*?)>/i;
+  const DATA_IMG_B64_RE = /(?:^|;)image=data:image\/(png|jpe?g|webp),([A-Za-z0-9+/=_-]+)/i;
+  const MAX_EMBED_IMAGE_BYTES = Math.round(1.8 * 1024 * 1024);
+
   // 第二遍：检查连线、颜色、对比度、文字纪律、字号与视觉层级
   for (const { cell } of visibleCells) {
     const { a } = cell;
@@ -880,12 +921,50 @@ function inspect(
 
     if (style.shadow === "1") shadowCells.push(a.id);
 
+    // 硬检查：value 中出现 <br/> / <b> / <font> 等 HTML 标签但 style 缺少 html=1 会把字面标签直接印到成品图上
+    if (a.value && RAW_HTML_TAG_RE.test(a.value) && style.html !== "1") {
+      rawHtmlWithoutFlagCells.push(a.id);
+    }
+
     // 硬检查：draw.io style 语法以分号分隔，data:image/png;base64, 会被截断导致图片不显示
     if (INVALID_DATA_URI_SEMICOLON_RE.test(a.style ?? "")) {
       invalidDataUriCells.push(a.id);
     }
     const isImageNode = a.vertex === "1" && style.shape === "image";
-    if (isImageNode) imageNodes.push(a.id);
+    if (isImageNode) {
+      imageNodes.push(a.id);
+      const dataMatch = DATA_IMG_B64_RE.exec(a.style ?? "");
+      if (dataMatch) {
+        if (style.aspect !== "fixed") {
+          embeddedImgMissingAspect.push(a.id);
+        }
+        try {
+          const buf = Buffer.from(dataMatch[2]!, "base64");
+          if (buf.length > MAX_EMBED_IMAGE_BYTES) {
+            embeddedImgOversize.push({ id: a.id, bytes: buf.length });
+          }
+          // 读取 PNG IHDR 真实像素宽高，按目标印刷栏宽估算等效印刷 DPI
+          if (
+            dataMatch[1]!.toLowerCase() === "png" &&
+            buf.length >= 24 &&
+            buf.toString("ascii", 12, 16) === "IHDR"
+          ) {
+            const pngW = buf.readUInt32BE(16);
+            const box = boxById.get(a.id);
+            // 仅对真实内嵌位图（≥64px 宽，排除 1x1 / 16x16 模板占位像素）检查印刷 DPI
+            if (pngW >= 64 && box && box.width > 0 && allGeom.width > 0) {
+              const renderedInches = (box.width / allGeom.width) * (targetWidthMm / 25.4);
+              if (renderedInches > 0.25) {
+                const effDpi = Math.round(pngW / renderedInches);
+                if (effDpi < 150) {
+                  embeddedImgLowDpi.push({ id: a.id, dpi: effDpi });
+                }
+              }
+            }
+          }
+        } catch {}
+      }
+    }
 
     if (a.edge === "1") {
       edgeCount++;
@@ -1125,6 +1204,54 @@ function inspect(
       threshold: 0,
       message: `检测到 ${invalidDataUriCells.length} 个节点在 style 中误写 image=data:image/...;base64,（分号会被 draw.io 截断导致图片无法显示）。`,
       suggestion: "移除 ;base64，统一改为无分号写法 image=data:image/png,<base64>（或使用 image-embed-frame 原语生成）。",
+    });
+  }
+  if (rawHtmlWithoutFlagCells.length) {
+    push({
+      code: "raw-html-without-flag",
+      severity: "error",
+      category: "xml",
+      cellIds: rawHtmlWithoutFlagCells.slice(0, 30),
+      metric: rawHtmlWithoutFlagCells.length,
+      threshold: 0,
+      message: `发现 ${rawHtmlWithoutFlagCells.length} 个节点在 value 中使用了 <br/> 或 HTML 标签，但 style 缺少 html=1（渲染后会直接露出字面标签）。`,
+      suggestion: "为对应单元格的 style 补上 html=1;，或改用纯文本换行符（&#10;）。",
+    });
+  }
+  if (embeddedImgMissingAspect.length) {
+    push({
+      code: "embedded-image-audit",
+      severity: "warn",
+      category: "layout",
+      cellIds: embeddedImgMissingAspect.slice(0, 20),
+      metric: embeddedImgMissingAspect.length,
+      threshold: 0,
+      message: `${embeddedImgMissingAspect.length} 张内嵌 data-URI 图片缺少 aspect=fixed，存在拉伸变形风险。`,
+      suggestion: "为 shape=image 节点补充 aspect=fixed; 锁定纵横比。",
+    });
+  }
+  if (embeddedImgOversize.length) {
+    push({
+      code: "embedded-image-audit",
+      severity: "warn",
+      category: "layout",
+      cellIds: embeddedImgOversize.map((x) => x.id),
+      metric: `${Math.round(Math.max(...embeddedImgOversize.map((x) => x.bytes)) / 1024)}KB`,
+      threshold: "≤ 1843KB (1.8MB)",
+      message: `${embeddedImgOversize.length} 张内嵌图片超过 1.8 MB 上限，易拖慢编辑器与导出渲染。`,
+      suggestion: "使用 dashbear-diagram asset embed-pack 压缩至 < 1.8 MB 后重新嵌入。",
+    });
+  }
+  if (embeddedImgLowDpi.length) {
+    push({
+      code: "embedded-image-audit",
+      severity: "warn",
+      category: "layout",
+      cellIds: embeddedImgLowDpi.map((x) => x.id),
+      metric: `${Math.min(...embeddedImgLowDpi.map((x) => x.dpi))} DPI`,
+      threshold: "≥ 150 DPI（建议 300 DPI）",
+      message: `${embeddedImgLowDpi.length} 张内嵌图片在 ${targetWidthMm}mm 栏宽下有效印刷分辨率低于 150 DPI，放大后可能发虚。`,
+      suggestion: "使用 dashbear-diagram asset crop-pdf --dpi 300 重新提取高分原图。",
     });
   }
   if (dangling.length) {
@@ -1500,7 +1627,8 @@ export function checkXml(
   const profile = normalizeProfile(options.profile, options.diagramType);
   const baseRule = PROFILE_RULES[profile];
   const track: VisualTrack = options.track ?? theme.track;
-  const rule: ProfileRule =
+  const pc = options.patternConstraints;
+  const trackRule: ProfileRule =
     track === "proposal-clean" &&
     profile !== "microarch" &&
     profile !== "exhibition-board"
@@ -1510,10 +1638,26 @@ export function checkXml(
           fillFail: Math.min(baseRule.fillFail, 4),
         }
       : baseRule;
+  const rule: ProfileRule = pc
+    ? {
+        ...trackRule,
+        ...(pc.nodeWarn !== undefined ? { nodeWarn: pc.nodeWarn } : {}),
+        ...(pc.nodeFail !== undefined ? { nodeFail: pc.nodeFail } : {}),
+        ...(pc.totalWarn !== undefined ? { totalWarn: pc.totalWarn } : {}),
+        ...(pc.totalFail !== undefined ? { totalFail: pc.totalFail } : {}),
+        ...(pc.fillWarn !== undefined ? { fillWarn: pc.fillWarn } : {}),
+        ...(pc.fillFail !== undefined ? { fillFail: pc.fillFail } : {}),
+        ...(pc.maxNesting !== undefined ? { maxNesting: pc.maxNesting } : {}),
+        ...(pc.requirePrimaryFlow !== undefined ? { requirePrimaryFlow: pc.requirePrimaryFlow } : {}),
+        ...(pc.exemptCardWall !== undefined ? { exemptCardWall: pc.exemptCardWall } : {}),
+      }
+    : trackRule;
   const targetWidthMm =
     options.targetWidthMm && options.targetWidthMm > 0
       ? options.targetWidthMm
-      : 160;
+      : pc?.targetWidthMm && pc.targetWidthMm > 0
+        ? pc.targetWidthMm
+        : 160;
 
   const parsedPages = parseXml(xml);
   const pages = [];
@@ -1526,6 +1670,7 @@ export function checkXml(
       rule,
       targetWidthMm,
       track,
+      pc?.minRenderedFontPt,
     );
     pages.push(pageResult);
     allIssues.push(...issues);

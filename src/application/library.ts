@@ -11,6 +11,7 @@ import {
   within,
 } from "../core/storage.js";
 import { checkXml, normalizeProfile } from "../core/diagram-check.js";
+import { resolvePatternConstraints } from "../core/patterns.js";
 import {
   assertNoLineageCycle,
   computeLineageGraph,
@@ -120,6 +121,8 @@ type Args = {
   expect?: string;
   baseSha256?: string;
   variantSha256?: string;
+  fallbackVariant?: string;
+  maxConsecutive?: number;
   rationale?: string;
   path?: string;
   limit?: number;
@@ -291,22 +294,61 @@ export async function library(
             : g.keys.includes(r.key),
         )
         .map((g) => g.name);
+    async function readApprovedReview(k: string): Promise<{ approved: boolean; latestRound?: number }> {
+      const reviewRaw = await read(await item(k, "reviews", "visual-review.json"));
+      if (!reviewRaw) return { approved: false };
+      try {
+        const parsed = JSON.parse(reviewRaw) as {
+          rounds?: Array<{ verdict?: string; round?: number }>;
+        };
+        const latest = Array.isArray(parsed.rounds) ? parsed.rounds.at(-1) : undefined;
+        return {
+          approved: latest?.verdict === "approve",
+          latestRound: latest?.round,
+        };
+      } catch {
+        return { approved: false };
+      }
+    }
     async function state(k: string) {
       const rf = await item(k, "record.json"),
-        xf = await item(k, "diagram.drawio");
-      const raw = await read(rf),
-        xml = await read(xf);
+        xf = await item(k, "diagram.drawio"),
+        sf = await item(k, "sources", "chart.py");
+      const raw = await read(rf);
       const record = raw === null ? null : meta.parse(JSON.parse(raw));
       if (record && record.key !== k) throw Error("目录与记录 key 不符 " + k);
+      const isMatplotlib = record?.engine === "matplotlib";
+      if (isMatplotlib) {
+        const script = await read(sf);
+        if (script === null) throw Error("定量图表脚本 sources/chart.py 缺失 " + k);
+        const actual = hash(script);
+        return {
+          rf,
+          xf,
+          sf,
+          raw,
+          record,
+          engine: "matplotlib" as const,
+          xml: null as string | null,
+          script,
+          actual,
+          protected:
+            record.editedBy === "human" || record.contentSha256 !== actual,
+        };
+      }
+      const xml = await read(xf);
       if ((xml === null) !== (record === null))
         throw Error("源图与记录不完整，拒绝覆盖 " + k);
       const actual = xml === null ? null : hash(xml);
       return {
         rf,
         xf,
+        sf,
         raw,
         record,
+        engine: "drawio" as const,
         xml,
+        script: null as string | null,
         actual,
         protected:
           !!record &&
@@ -321,7 +363,8 @@ export async function library(
         if (d.isSymbolicLink()) throw Error("拒绝符号链接 " + d.name);
         if (!d.isDirectory()) continue;
         const s = await state(d.name);
-        if (!s.record || s.xml === null || s.actual === null) continue;
+        if (!s.record || s.actual === null) continue;
+        if (s.engine === "drawio" && s.xml === null) continue;
         const missing: string[] = [],
           stale: string[] = [];
         let previewVersion: string | undefined;
@@ -333,6 +376,7 @@ export async function library(
             });
           if (!st?.isFile()) missing.push(rel);
           else if (
+            s.engine === "drawio" &&
             s.record.renderedFormats?.[rel.split(".").at(-1)!] !== s.actual
           )
             stale.push(rel);
@@ -356,6 +400,7 @@ export async function library(
         }
         const row = {
           ...s.record,
+          engine: s.engine,
           previewFile,
           ...(action === "gallery" && { previewVersion }),
           actualSha256: s.actual,
@@ -371,30 +416,83 @@ export async function library(
           result.push(row);
           continue;
         }
-        // 体检、保护标志、展示内容和摘要来自同一份 XML。外部损坏只影响该图。
-        let check, tip;
-        try {
-          const checkOpts = {
-            profile: input.profile ?? row.profile,
-            diagramType: row.diagramType,
-            track: input.track ?? row.track,
-            targetWidthMm: input.targetWidthMm,
+        // 体检、保护标志、展示内容和摘要来自同一份源文件。外部损坏只影响该图。
+        let check: Record<string, unknown>, tip: Record<string, unknown>;
+        if (s.engine === "matplotlib") {
+          const issues: Array<Record<string, unknown>> = [];
+          const hasDataJson = await fileExists(await item(d.name, "sources", "data.json"));
+          if (missing.includes("thumb.png")) {
+            issues.push({
+              code: "matplotlib-thumb-missing",
+              severity: "warn",
+              category: "layout",
+              page: 0,
+              cellIds: [],
+              message: "定量图尚未生成 thumb.png，请运行 python -X utf8 sources/chart.py 导出 300 DPI 图片。",
+              suggestion: "执行 sources/chart.py 生成 thumb.png 与 exports/figure.svg|pdf。",
+            });
+          }
+          if (!hasDataJson) {
+            issues.push({
+              code: "matplotlib-data-file-missing",
+              severity: "info",
+              category: "xml",
+              page: 0,
+              cellIds: [],
+              message: "未检测到 sources/data.json，建议将真实实验数据与绘图脚本分离存放以便溯源复现。",
+              suggestion: "将实验数值写入 sources/data.json 并在 chart.py 中读取。",
+            });
+          }
+          const warnCount = issues.filter((x) => x.severity === "warn").length;
+          check = {
+            valid: true,
+            engine: "matplotlib",
+            gate: warnCount > 0 ? "warn" : "pass",
+            palette: row.palette,
+            profile: row.profile ?? "comparison",
+            track: row.track ?? "paper-arch",
+            summary: {
+              errors: 0,
+              warnings: warnCount,
+              infos: issues.filter((x) => x.severity === "info").length,
+            },
+            issues,
           };
-          check =
-            action === "gallery"
-              ? galleryCheck(
-                  s.xml,
-                  s.actual,
-                  row.palette,
-                  row.profile,
-                  row.diagramType,
-                  row.track,
-                )
-              : checkXml(s.xml, row.palette, checkOpts);
-          tip = nextFor(root, row.key, check, [...missing, ...stale], row.groups, manual);
-        } catch (e) {
-          check = { valid: false, gate: "fail" as const, error: (e as Error).message };
-          tip = { next: "dashbear-diagram guide entry drawio-xml-craft" };
+          tip = missing.includes("thumb.png")
+            ? { next: `python -X utf8 diagrams/items/${row.key}/sources/chart.py` }
+            : {};
+        } else {
+          try {
+            const patternOverlay =
+              action === "check" && row.patternId
+                ? await resolvePatternConstraints(row.patternId, root)
+                : {};
+            const checkOpts = {
+              profile: input.profile ?? row.profile,
+              diagramType: row.diagramType,
+              track: input.track ?? row.track,
+              targetWidthMm: input.targetWidthMm,
+              ...(patternOverlay.constraints
+                ? { patternConstraints: patternOverlay.constraints }
+                : {}),
+            };
+            const xmlCheck =
+              action === "gallery"
+                ? galleryCheck(
+                    s.xml!,
+                    s.actual,
+                    row.palette,
+                    row.profile,
+                    row.diagramType,
+                    row.track,
+                  )
+                : checkXml(s.xml!, row.palette, checkOpts);
+            check = xmlCheck as unknown as Record<string, unknown>;
+            tip = nextFor(root, row.key, xmlCheck, [...missing, ...stale], row.groups, manual);
+          } catch (e) {
+            check = { valid: false, gate: "fail" as const, error: (e as Error).message };
+            tip = { next: "dashbear-diagram guide entry general-primitives-and-craft" };
+          }
         }
         let lastCheckAt = row.lastCheckAt;
         if (action === "check") {
@@ -404,6 +502,8 @@ export async function library(
             key: row.key,
             checkedAt,
             palette: row.palette,
+            engine: s.engine,
+            ...(row.patternId ? { patternId: row.patternId } : {}),
             contentSha256: s.actual,
             protected: s.protected,
             check,
@@ -425,7 +525,8 @@ export async function library(
         result.push({
           ...row,
           ...(lastCheckAt !== undefined ? { lastCheckAt } : {}),
-          ...(action === "show" ? { xml: s.xml } : {}),
+          ...(action === "show" && s.xml !== null ? { xml: s.xml } : {}),
+          ...(action === "show" && s.script !== null ? { script: s.script } : {}),
           ...workspaceExtras,
           check,
           ...tip,
@@ -518,7 +619,7 @@ export async function library(
       const targetKey = fromPath ?? key;
       if (!targetKey) throw Error("缺少 key 或 path 参数");
       const s = await state(targetKey);
-      if (!s.record || s.xml === null) throw Error("图示不存在 " + targetKey);
+      if (!s.record || s.actual === null) throw Error("图示不存在 " + targetKey);
       const relativeDir = `diagrams/items/${targetKey}`;
       const absoluteDir = await item(targetKey);
       const readmePath = `${relativeDir}/README.md`;
@@ -592,14 +693,15 @@ export async function library(
       const targetKey = fromPath ?? key;
       if (!targetKey) throw Error("缺少 key 或 path 参数");
       const s = await state(targetKey);
-      if (!s.record || s.xml === null || s.actual === null)
+      if (!s.record || s.actual === null)
         throw Error("图示不存在 " + targetKey);
       const workspaceDir = `diagrams/items/${targetKey}`;
       const thumbAbs = await item(targetKey, "thumb.png");
       const previewAbs = await item(targetKey, "preview.png");
       const thumbExists = await fileExists(thumbAbs);
       const previewExists = await fileExists(previewAbs);
-      const thumbStale = s.record.renderedFormats?.png !== s.actual;
+      const thumbStale =
+        s.engine === "drawio" && s.record.renderedFormats?.png !== s.actual;
       let chosenName: "thumb.png" | "preview.png" | null = null;
       let chosenAbs: string | null = null;
       if (thumbExists && (!thumbStale || !previewExists)) {
@@ -624,6 +726,7 @@ export async function library(
         revisionSha256 = createHash("sha256").update(buf).digest("hex");
         const size = readPngSize(buf);
         const stale =
+          s.engine === "drawio" &&
           s.record.renderedFormats?.png !== s.actual &&
           s.record.previewFromSha256 !== s.actual;
         embed = {
@@ -644,6 +747,86 @@ export async function library(
         workspaceDir,
         readmePath: `${workspaceDir}/README.md`,
         ...(embed ? { embed } : {}),
+      };
+    }
+    if (action === "audit-deck") {
+      const maxConsecutive = Math.max(2, input.maxConsecutive ?? 3);
+      const allRows = await list();
+      const activeRows = allRows
+        .filter((r) => !r.archived && r.isLatest !== false)
+        .filter((r) => !input.group || r.groups.includes(input.group))
+        .filter(
+          (r) =>
+            !input.chapter ||
+            (r.chapter || "").toLowerCase().includes(input.chapter.toLowerCase()),
+        )
+        .sort((a, b) => {
+          const ca = (a.chapter || "").localeCompare(b.chapter || "");
+          return ca !== 0 ? ca : a.key.localeCompare(b.key);
+        });
+      const sequence = activeRows.map((r) => ({
+        key: r.key,
+        title: r.title,
+        chapter: r.chapter || "",
+        engine: r.engine ?? "drawio",
+        patternId: r.patternId ?? null,
+        layoutArchetype: r.layoutArchetype || r.profile || r.diagramType,
+        palette: r.palette,
+      }));
+      const issues: Array<{
+        code: "series-homogeneity-warn";
+        severity: "warn";
+        dimension: "layout" | "palette";
+        value: string;
+        count: number;
+        keys: string[];
+        message: string;
+        suggestion: string;
+      }> = [];
+      const scanRuns = (
+        dim: "layout" | "palette",
+        getter: (x: (typeof sequence)[number]) => string,
+        labelText: string,
+      ) => {
+        let i = 0;
+        while (i < sequence.length) {
+          const val = getter(sequence[i]!);
+          let j = i + 1;
+          while (j < sequence.length && getter(sequence[j]!) === val) j++;
+          const runLen = j - i;
+          if (runLen >= maxConsecutive) {
+            const runKeys = sequence.slice(i, j).map((x) => x.key);
+            issues.push({
+              code: "series-homogeneity-warn",
+              severity: "warn",
+              dimension: dim,
+              value: val,
+              count: runLen,
+              keys: runKeys,
+              message: `检测到连续 ${runLen} 张图示（${runKeys.join(" → ")}）使用相同${labelText}「${val}」，存在视觉撞型/单调风险。`,
+              suggestion:
+                dim === "layout"
+                  ? "按「展厅/拼盘 × 宏观锚点 × 硬核机理」交替切换构图原型，参考 pattern list 混搭不同风格。"
+                  : "从 proposal-solemn-family（深藏青/深墨青/炭黑深绛红/暗赭古铜/深靛紫炭）或对应赛道色板中轮换主色系。",
+            });
+          }
+          i = j;
+        }
+      };
+      scanRuns("layout", (x) => x.layoutArchetype, "构图原型");
+      scanRuns("palette", (x) => x.palette, "主题色板");
+      const uniqueArchetypes = [...new Set(sequence.map((x) => x.layoutArchetype))];
+      const uniquePalettes = [...new Set(sequence.map((x) => x.palette))];
+      return {
+        total: sequence.length,
+        maxConsecutive,
+        gate: issues.length > 0 ? "warn" : "pass",
+        uniqueArchetypeCount: uniqueArchetypes.length,
+        uniquePaletteCount: uniquePalettes.length,
+        archetypes: uniqueArchetypes,
+        palettes: uniquePalettes,
+        items: sequence,
+        issues,
       };
     }
     if (
@@ -1098,6 +1281,43 @@ export async function library(
             ),
             { next },
           );
+        }
+        // 已通过目视评审（verdict=approve）的主图严禁无 baseSha256 的裸 --force 静默覆写
+        if (!human && s.record && input.force && s.actual) {
+          const rev = await readApprovedReview(key);
+          if (rev.approved && input.baseSha256 !== s.actual) {
+            if (input.fallbackVariant) {
+              const fbName = segment(input.fallbackVariant);
+              if (/^backup-/i.test(fbName))
+                throw Error("backup- 为系统保留前缀");
+              await atomic(await variantPath(fbName), xml, null);
+              const variantSha256 = hash(xml);
+              const variantSources = {
+                ...s.record.variantSources,
+                [variantId(fbName)]: {
+                  baseSha256: s.actual,
+                  variantSha256,
+                  rationale: "原主图已验收保护，自动降级保存为候选变体",
+                },
+              };
+              await atomic(s.rf, json({ ...s.record, variantSources }), s.raw);
+              return {
+                key,
+                fallbackSavedAsVariant: true,
+                variant: fbName,
+                variantSha256,
+                baseSha256: s.actual,
+                path: "diagrams/items/" + key + "/variants/" + fbName + ".drawio",
+                notice: "原主图已通过视觉验收且未提供匹配 baseSha256，已安全降级保存至 variants/。",
+              };
+            }
+            throw Object.assign(
+              Error(
+                `图示 ${key} 已通过视觉评审验收（第 ${rev.latestRound ?? 1} 轮 verdict=approve），禁止无乐观锁 --force 静默覆写。请传 --base-sha256 ${s.actual} 显式确认，或改用 --variant / --fallback-variant 保存候选变体。`,
+              ),
+              { next: protectedNext(root, key, input.file === "inline" ? undefined : input.file) },
+            );
+          }
         }
         const now = new Date().toISOString(),
           history = s.record?.history.slice() ?? [];

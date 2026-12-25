@@ -161,6 +161,17 @@ export function createDashBearPlugin(
             variantSha256,
           });
         }
+        case "diagram.auditDeck":
+        case "audit-deck": {
+          const parsed = z
+            .strictObject({
+              group: z.string().optional(),
+              chapter: z.string().optional(),
+              maxConsecutive: z.number().int().min(2).max(10).optional(),
+            })
+            .parse(payload ?? {});
+          return library(scope.workspaceRoot, "audit-deck", parsed);
+        }
         case "pattern.list":
         case "diagram.pattern.list": {
           const parsed = z

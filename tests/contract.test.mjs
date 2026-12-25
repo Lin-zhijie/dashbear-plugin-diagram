@@ -119,8 +119,11 @@ test("CLI 目录、参数类型、示例与 JSON Schema 同源", async () => {
     JSON.parse(await fs.readFile("dist/cli/catalog.json", "utf8")),
     catalog,
   );
-  assert.equal(catalog.commands.length, 39);
+  assert.equal(catalog.commands.length, 42);
   for (const required of [
+    "audit-deck",
+    "asset crop-pdf",
+    "asset embed-pack",
     "pattern list",
     "pattern search",
     "pattern show",
@@ -206,7 +209,7 @@ test("实跑 CLI，强制更新留备份，render 参数校验", async (t) => {
     );
   const file = path.join(root, "in.drawio");
   await fs.writeFile(file, xml);
-  assert.equal(run("--help").catalog.commands.length, 39);
+  assert.equal(run("--help").catalog.commands.length, 42);
   assert.ok(
     run("--help").catalog.commands.some((row) => row.command === "doctor"),
   );

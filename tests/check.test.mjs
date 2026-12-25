@@ -27,8 +27,8 @@ test("拒绝非图形、压缩文件、重复 id、DTD 与大 XML", () => {
     assert.throws(() => checkXml(bad));
 });
 
-test("ThemeSpec v2 含 6 套新主题与 3 套兼容主题，纯白与合规 tint 不再误报 offPalette", () => {
-  assert.equal(palettes.length, 9);
+test("ThemeSpec v2 含 6 套新主题与 3 套兼容主题及 5 套严肃多色系族，纯白与合规 tint 不再误报 offPalette", () => {
+  assert.equal(palettes.length, 14);
   for (const id of [
     "proposal-clean",
     "proposal-solemn",
