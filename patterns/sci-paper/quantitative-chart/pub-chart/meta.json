@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/quantitative-chart/pub-chart",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "quantitative-chart",
+  "categoryLabel": "定量实验对比图",
+  "style": "pub-chart",
+  "styleLabel": "顶会定量数据图风",
+  "title": "SCI 多子图定量性能对比脚本（matplotlib 300 DPI）",
+  "summary": "出版级双子图对比（吞吐扩展曲线 + 延迟分位柱状图），去顶右边框、含误差棒与统一学术色板。",
+  "engine": "matplotlib",
+  "profile": "comparison",
+  "track": "paper-arch",
+  "diagramType": "comparison",
+  "recommendedTheme": "okabe-ito-academic",
+  "layoutArchetype": "multi-panel-chart",
+  "recommendedPrimitives": [],
+  "whenToUse": [
+    "论文 Evaluation 实验章节：吞吐/延迟/消融/扩展性曲线、柱状图、CDF",
+    "要求从 JSON/CSV 数据可复现生成 300 DPI PDF/SVG/PNG"
+  ],
+  "avoidWhen": [
+    "概念架构或拓扑示意图（请用 draw.io 引擎）"
+  ],
+  "keywords": [
+    "实验图",
+    "曲线",
+    "柱状图",
+    "matplotlib",
+    "定量",
+    "性能",
+    "消融"
+  ],
+  "defaultToneExamples": [
+    "出版级定量双子图，Okabe-Ito 色盲友好学术配色配差异化点型线型，去顶右边框并直标 Ours 加速倍数。",
+    "紧凑清晰双栏实验图，浅灰细水平网格托底，误差棒与直接数值标注让审稿人无需查表即可读数。"
+  ],
+  "templateFile": "template.py",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

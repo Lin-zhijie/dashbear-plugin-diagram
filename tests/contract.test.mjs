@@ -70,7 +70,7 @@ test("SDK 实例、唯一引导工具及 L2 字符上限", async (t) => {
     );
     assert.ok(guide.philosophy.length <= 2500);
     assert.ok(JSON.stringify(guide.entryIndex).length <= 2000);
-    assert.equal(guide.entryIndex.length, 10);
+    assert.equal(guide.entryIndex.length, 6);
     for (const row of guide.entryIndex)
       assert.deepEqual(Object.keys(row), [
         "id",
@@ -83,7 +83,7 @@ test("SDK 实例、唯一引导工具及 L2 字符上限", async (t) => {
 test("DIY 经验、内置覆写、停用、个人哲学与恢复在双模共享", async (t) => {
   const { call, overridePath } = await setup(t);
   const g = new Guidance("standalone", overridePath);
-  const entryId = "layout-and-density";
+  const entryId = "general-visual-hierarchy";
   const before = await call("guidance.getSnapshot");
   await call("guidance.saveEntry", { entryId, content: "更新" });
   assert.equal((await g.query({ entryId })).entry.content, "更新");
@@ -119,8 +119,12 @@ test("CLI 目录、参数类型、示例与 JSON Schema 同源", async () => {
     JSON.parse(await fs.readFile("dist/cli/catalog.json", "utf8")),
     catalog,
   );
-  assert.equal(catalog.commands.length, 32);
+  assert.equal(catalog.commands.length, 39);
   for (const required of [
+    "pattern list",
+    "pattern search",
+    "pattern show",
+    "pattern init",
     "template list",
     "template init",
     "primitive list",
@@ -129,6 +133,9 @@ test("CLI 目录、参数类型、示例与 JSON Schema 同源", async () => {
     "patch",
     "review record",
     "review show",
+    "archive",
+    "unarchive",
+    "group delete",
   ]) {
     assert.ok(
       catalog.commands.some((row) => row.command === required),
@@ -199,7 +206,7 @@ test("实跑 CLI，强制更新留备份，render 参数校验", async (t) => {
     );
   const file = path.join(root, "in.drawio");
   await fs.writeFile(file, xml);
-  assert.equal(run("--help").catalog.commands.length, 32);
+  assert.equal(run("--help").catalog.commands.length, 39);
   assert.ok(
     run("--help").catalog.commands.some((row) => row.command === "doctor"),
   );

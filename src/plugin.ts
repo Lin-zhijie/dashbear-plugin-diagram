@@ -33,6 +33,11 @@ import {
 } from "./core/primitives.js";
 import { listTemplates, renderTemplate } from "./core/templates.js";
 import {
+  initPatternForWorkspace,
+  listPatternsForWorkspace,
+  showPatternForWorkspace,
+} from "./application/pattern-service.js";
+import {
   compileDiagramIr,
   type CompilerEngineName,
 } from "./core/layout/index.js";
@@ -112,6 +117,26 @@ export function createDashBearPlugin(
         case "diagram.gallery":
           z.strictObject({}).parse(payload ?? {});
           return library(scope.workspaceRoot, "gallery");
+        case "diagram.batch": {
+          const parsed = z
+            .strictObject({
+              batchOp: z.enum([
+                "archive",
+                "unarchive",
+                "setGroup",
+                "removeGroup",
+                "setChapter",
+                "linkLineage",
+                "applySuggestedLineages",
+              ]),
+              keys: z.array(z.string().min(1)).optional(),
+              group: z.string().trim().min(1).optional(),
+              chapter: z.string().optional(),
+              chains: z.array(z.array(z.string().min(1)).min(2)).optional(),
+            })
+            .parse(payload ?? {});
+          return library(scope.workspaceRoot, "batch", parsed);
+        }
         case "diagram.compare":
           return library(
             scope.workspaceRoot,
@@ -135,6 +160,72 @@ export function createDashBearPlugin(
             expect: expectSha256,
             variantSha256,
           });
+        }
+        case "pattern.list":
+        case "diagram.pattern.list": {
+          const parsed = z
+            .strictObject({
+              scene: z.string().optional(),
+              category: z.string().optional(),
+              style: z.string().optional(),
+              engine: z.enum(["drawio", "matplotlib"]).optional(),
+              profile: z.string().optional(),
+              query: z.string().optional(),
+              includePreview: z.boolean().optional(),
+            })
+            .parse(payload ?? {});
+          return listPatternsForWorkspace(scope.workspaceRoot, {
+            ...parsed,
+            includePreview: parsed.includePreview ?? true,
+          });
+        }
+        case "pattern.search":
+        case "diagram.pattern.search": {
+          const parsed = z
+            .strictObject({
+              query: z.string().trim().min(1),
+              scene: z.string().optional(),
+              style: z.string().optional(),
+              engine: z.enum(["drawio", "matplotlib"]).optional(),
+              includePreview: z.boolean().optional(),
+            })
+            .parse(payload ?? {});
+          return listPatternsForWorkspace(scope.workspaceRoot, {
+            ...parsed,
+            includePreview: parsed.includePreview ?? true,
+          });
+        }
+        case "pattern.show":
+        case "diagram.pattern.show": {
+          const parsed = z
+            .strictObject({
+              id: z.string().trim().min(1),
+              includeTemplate: z.boolean().optional(),
+            })
+            .parse(payload ?? {});
+          return showPatternForWorkspace(
+            scope.workspaceRoot,
+            parsed.id,
+            parsed.includeTemplate ?? false,
+          );
+        }
+        case "pattern.init":
+        case "diagram.pattern.init": {
+          const parsed = z
+            .strictObject({
+              id: z.string().trim().min(1),
+              key: z.string().optional(),
+              title: z.string().optional(),
+              tone: z.string().optional(),
+              theme: z.string().optional(),
+              profile: z.string().optional(),
+              track: z.enum(["proposal-clean", "paper-arch", "journal-mechanism"]).optional(),
+              chapter: z.string().optional(),
+              group: z.string().optional(),
+              supersedes: z.string().optional(),
+            })
+            .parse(payload ?? {});
+          return initPatternForWorkspace(scope.workspaceRoot, parsed);
         }
         case "template.list":
         case "diagram.template.list": {
@@ -160,6 +251,9 @@ export function createDashBearPlugin(
               track: z.enum(["proposal-clean", "paper-arch", "journal-mechanism"]).optional(),
               key: z.string().optional(),
               title: z.string().optional(),
+              chapter: z.string().optional(),
+              group: z.string().optional(),
+              supersedes: z.string().optional(),
             })
             .parse(payload ?? {});
           const rendered = renderTemplate(parsed);
@@ -177,6 +271,9 @@ export function createDashBearPlugin(
               tone: rendered.tone,
               profile: rendered.profile,
               track: parsed.track ?? rendered.track,
+              ...(parsed.chapter !== undefined ? { chapter: parsed.chapter } : {}),
+              ...(parsed.group !== undefined ? { group: parsed.group } : {}),
+              ...(parsed.supersedes !== undefined ? { supersedes: parsed.supersedes } : {}),
             });
             return { ...rendered, check, created };
           }

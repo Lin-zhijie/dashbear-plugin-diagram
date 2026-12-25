@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/demo-validation/exhibition-real",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "demo-validation",
+  "categoryLabel": "集群拓扑与示范测试",
+  "style": "exhibition-real",
+  "styleLabel": "展厅实物 / 3D 混排风",
+  "title": "工程示范应用与测试验证实景展板（展厅实物风）",
+  "summary": "上方物理集群/设备拓扑 + 下方三大行业示范场景与测试台架实拍替换槽，凸显落地可信度。",
+  "engine": "drawio",
+  "profile": "exhibition-board",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "demo-showcase-board",
+  "recommendedPrimitives": [
+    "verticalSpineBanner",
+    "photoSlot",
+    "imageEmbedFrame",
+    "semanticFeatureRail"
+  ],
+  "whenToUse": [
+    "重点研发「应用示范方案」「测试验证与示范部署图」",
+    "需要体现真实集群机柜、仪表台架与典型行业落地场景"
+  ],
+  "avoidWhen": [
+    "纯基础理论无工程示范项目"
+  ],
+  "keywords": [
+    "示范应用",
+    "测试验证",
+    "集群拓扑",
+    "实拍槽",
+    "展厅",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "落地感拉满的示范验证展板，上方冷灰蓝拓扑交代千卡集群互连结构，下方三联实景/替换槽展示测试仪表与示范机房。",
+    "工程验收视角混排图，右侧语义护航栏对齐三类权威第三方测试指标，自有设备区严守 photo-slot 诚信规范。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true,
+    "requireSourceAttribution": true,
+    "requireAspectFixed": true
+  }
+}

@@ -16,6 +16,11 @@ import {
   ShieldCheck,
   AlertTriangle,
   ShieldAlert,
+  Archive,
+  ArchiveRestore,
+  ExternalLink,
+  History,
+  Link2,
 } from "lucide-react";
 import {
   embedded,
@@ -26,8 +31,10 @@ import {
   trackLabels,
   openFile,
   openFolder,
+  openPluginLink,
   reportPage,
   type ArtifactWorkspace,
+  type BacklinkItem,
   type CheckGate,
   type CheckIssue,
   type CheckResult,
@@ -208,6 +215,12 @@ function CheckV2Card({
   );
 }
 
+function formatVariantLabel(name: string): string {
+  const m = /^backup-(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})/i.exec(name);
+  if (m) return `自动备份 ${m[2]}-${m[3]} ${m[4]}:${m[5]}`;
+  return name;
+}
+
 export function Drawer({
   row: r,
   locked,
@@ -219,6 +232,9 @@ export function Drawer({
   busy,
   groups,
   palettes,
+  allRows = [],
+  backlinks = [],
+  onSelectKey,
   docked = false,
   onDirtyChange,
 }: {
@@ -232,6 +248,9 @@ export function Drawer({
   busy: boolean;
   groups: Group[];
   palettes: Palette[];
+  allRows?: Row[];
+  backlinks?: BacklinkItem[];
+  onSelectKey?: (key: string) => void;
   docked?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -247,6 +266,7 @@ export function Drawer({
     [profile, setProfile] = useState(r.profile || r.check.profile || "architecture"),
     [track, setTrack] = useState(r.track || r.check.track || "paper-arch"),
     [chapter, setChapter] = useState(r.chapter || ""),
+    [supersedes, setSupersedes] = useState(r.supersedes || ""),
     [note, setNote] = useState(r.note),
     [diagramType, setType] = useState(r.diagramType),
     [palette, setPalette] = useState(r.palette);
@@ -258,6 +278,7 @@ export function Drawer({
     profile !== initialProfile ||
     track !== initialTrack ||
     chapter !== (r.chapter || "") ||
+    supersedes !== (r.supersedes || "") ||
     note !== r.note ||
     diagramType !== r.diagramType ||
     palette !== r.palette;
@@ -316,6 +337,11 @@ export function Drawer({
     };
   }, [key, version]);
   const manual = groups.filter((g) => !g.diagramType);
+  const rowByKey = new Map(allRows.map((it) => [it.key, it]));
+  const lineageKeys = r.lineage && r.lineage.length > 0 ? r.lineage : [r.key];
+  const candidateParents = allRows.filter(
+    (it) => it.key !== r.key && !(it.lineage?.includes(r.key) && (it.versionIndex ?? 0) > (r.versionIndex ?? 0)),
+  );
   return (
     <aside className={`drawer${docked ? " is-docked" : ""}`} aria-label="图示详情">
       <div className="rail drawer-head">
@@ -324,6 +350,20 @@ export function Drawer({
         <button disabled={busy} onClick={edit}>
           <Pencil />
           编辑
+        </button>
+        <button
+          className="icon"
+          disabled={busy}
+          title={r.archived ? "取消归档，恢复到主画廊" : "归档此图（移出主画廊，不删文件）"}
+          aria-label={r.archived ? "取消归档" : "归档此图"}
+          onClick={() =>
+            run(
+              () => invoke(r.archived ? "diagram.unarchive" : "diagram.archive", { key }),
+              r.archived ? "已恢复到主画廊" : "已归档移出主画廊",
+            )
+          }
+        >
+          {r.archived ? <ArchiveRestore /> : <Archive />}
         </button>
         {embedded && r.actualSha256 && (
           <button
@@ -367,6 +407,83 @@ export function Drawer({
       <div className="drawer-scroll">
         <fieldset disabled={busy}>
           <Preview row={r} />
+          {backlinks.length > 0 && (
+            <section className="backlink-card">
+              <h3>
+                <Link2 />
+                文稿引用（在用）
+                <div className="space" />
+                <small>{backlinks.length} 处</small>
+              </h3>
+              <div className="backlink-list">
+                {backlinks.map((bl) => (
+                  <div key={`${bl.sourcePluginId}:${bl.sourceKey}`} className="backlink-item">
+                    <div className="backlink-info">
+                      <strong title={bl.sourceTitle}>{bl.sourceTitle}</strong>
+                      <small>{bl.sourcePluginName || bl.sourcePluginId}</small>
+                    </div>
+                    {embedded && (
+                      <button
+                        type="button"
+                        className="mini-link-btn"
+                        title={`打开 ${bl.sourceTitle}`}
+                        onClick={() =>
+                          run(() =>
+                            openPluginLink(bl.sourceUri, {
+                              label: r.title,
+                              uri: `dashbear://plugin/diagram/diagram/${encodeURIComponent(r.key)}`,
+                            }),
+                          )
+                        }
+                      >
+                        <ExternalLink />
+                        跳转
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          {lineageKeys.length > 1 && (
+            <section className="lineage-card">
+              <h3>
+                <History />
+                版本演进链
+                <div className="space" />
+                <small>
+                  第 {r.versionIndex ?? 1} / {lineageKeys.length} 代
+                </small>
+              </h3>
+              <ol className="lineage-timeline">
+                {lineageKeys.map((lk, idx) => {
+                  const item = rowByKey.get(lk);
+                  const isCurrent = lk === r.key;
+                  const isNewest = idx === lineageKeys.length - 1;
+                  return (
+                    <li
+                      key={lk}
+                      className={`lineage-node${isCurrent ? " is-current" : ""}${item?.archived ? " is-archived" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        disabled={isCurrent || !onSelectKey}
+                        onClick={() => onSelectKey?.(lk)}
+                      >
+                        <span className="lineage-ver">v{idx + 1}</span>
+                        <span className="lineage-name" title={item?.title || lk}>
+                          {item?.title || lk}
+                        </span>
+                        {isCurrent && <span className="badge lineage-tag">当前</span>}
+                        {!isCurrent && isNewest && <span className="badge">最新</span>}
+                        {item?.archived && <span className="badge">已归档</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          )}
           <section className="tone-card">
             <div className="rail" style={{ marginBottom: 6 }}>
               <span className="tone-label">
@@ -433,6 +550,21 @@ export function Drawer({
               />
             </label>
             <label>
+              升级自
+              <select
+                aria-label="前置版本（supersedes）"
+                value={supersedes}
+                onChange={(e) => setSupersedes(e.target.value)}
+              >
+                <option value="">无（独立主线）</option>
+                {candidateParents.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    {p.title} ({p.key})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               图类型
               <select
                 value={diagramType}
@@ -476,6 +608,7 @@ export function Drawer({
                       profile,
                       track,
                       chapter,
+                      supersedes,
                       note,
                       diagramType,
                       palette,
@@ -575,17 +708,25 @@ export function Drawer({
               <p>另存的候选图和历史备份将显示在这里。</p>
             ) : (
               <>
-                {variants.map((v) => (
-                  <label key={v} className="group">
-                    <input
-                      type="radio"
-                      name="variant"
-                      checked={variant === v}
-                      onChange={() => setVariant(v)}
-                    />
-                    {v}
-                  </label>
-                ))}
+                {variants.map((v) => {
+                  const src =
+                    r.variantSources?.[v] ??
+                    r.variantSources?.[v.toLowerCase()];
+                  return (
+                    <label key={v} className="group variant-item">
+                      <input
+                        type="radio"
+                        name="variant"
+                        checked={variant === v}
+                        onChange={() => setVariant(v)}
+                      />
+                      <span className="variant-meta">
+                        <span title={v}>{formatVariantLabel(v)}</span>
+                        {src?.rationale && <small>{src.rationale}</small>}
+                      </span>
+                    </label>
+                  );
+                })}
                 {variant && (
                   <div className="actions">
                     <button onClick={() => onExport(variant)}>

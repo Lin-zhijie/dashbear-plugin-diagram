@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "nsfc-grant/preliminary-proof/pub-chart",
+  "scene": "nsfc-grant",
+  "sceneLabel": "国自然 / 基金申请书",
+  "category": "preliminary-proof",
+  "categoryLabel": "前期基础与预实验墙",
+  "style": "pub-chart",
+  "styleLabel": "顶会定量数据图风",
+  "title": "预实验定量可行性验证图（matplotlib 300 DPI）",
+  "summary": "紧凑直观的预实验曲线/柱状对比脚本，用实测数据直接证明核心科学假说初步成立。",
+  "engine": "matplotlib",
+  "profile": "comparison",
+  "track": "paper-arch",
+  "diagramType": "comparison",
+  "recommendedTheme": "okabe-ito-academic",
+  "layoutArchetype": "preliminary-chart",
+  "recommendedPrimitives": [],
+  "whenToUse": [
+    "国自然「可行性分析 / 预实验结果」",
+    "用早期小规模实测数据展示趋势拐点与初步收益"
+  ],
+  "avoidWhen": [
+    "多成果拼盘展示（请用 survey-mosaic）"
+  ],
+  "keywords": [
+    "预实验",
+    "可行性",
+    "定量",
+    "曲线",
+    "matplotlib",
+    "国自然"
+  ],
+  "defaultToneExamples": [
+    "清晰直白的预实验双图，基线以中性灰虚线呈现，本文初步原型以深藏青实线醒目突出关键趋势拐点。",
+    "高可读基金数据图，放大坐标轴与注释字号至 10–11pt，直接箭头标注初步实测提升幅度。"
+  ],
+  "templateFile": "template.py",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 7.5,
+    "forbidCandyColors": true
+  }
+}

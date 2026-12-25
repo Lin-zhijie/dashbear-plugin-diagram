@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 160" width="300" height="160">
+  <rect width="300" height="160" rx="8" fill="#FFFFFF"/>
+  
+        <rect x="16" y="24" width="268" height="42" rx="3" fill="#F8FAFC" stroke="#64748B" stroke-width="1" stroke-dasharray="4 2"/>
+        <rect x="28" y="35" width="66" height="20" rx="2" fill="#FFFFFF" stroke="#64748B" stroke-width="1"/>
+        <rect x="116" y="35" width="68" height="20" rx="2" fill="#FFFFFF" stroke="#64748B" stroke-width="1"/>
+        <rect x="206" y="35" width="66" height="20" rx="2" fill="#FFFFFF" stroke="#64748B" stroke-width="1"/>
+        <rect x="16" y="80" width="268" height="54" rx="3" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.5"/>
+        <rect x="28" y="95" width="66" height="24" rx="2" fill="#F1F5F9" stroke="#1D4ED8" stroke-width="1.4"/>
+        <rect x="116" y="95" width="68" height="24" rx="2" fill="#1D4ED8" opacity="0.2" stroke="#1D4ED8" stroke-width="1.6"/>
+        <rect x="206" y="95" width="66" height="24" rx="2" fill="#F1F5F9" stroke="#1D4ED8" stroke-width="1.4"/>
+        <line x1="94" y1="107" x2="116" y2="107" stroke="#1D4ED8" stroke-width="2.2"/>
+        <line x1="184" y1="107" x2="206" y2="107" stroke="#1D4ED8" stroke-width="2.2"/>
+  <text x="14" y="154" font-family="Microsoft YaHei, Arial, sans-serif" font-size="9" fill="#64748B">sci-paper / topconf-mono</text>
+</svg>

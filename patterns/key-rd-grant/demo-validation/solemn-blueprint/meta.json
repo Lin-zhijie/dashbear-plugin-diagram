@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/demo-validation/solemn-blueprint",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "demo-validation",
+  "categoryLabel": "集群拓扑与示范测试",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "集群物理组网与测试闭环蓝图（严肃工程风）",
+  "summary": "精准呈现 Leaf-Spine/Clos 物理组网层级、流量发生器、抓包分析仪与验收指标映射。",
+  "engine": "drawio",
+  "profile": "architecture",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "topology-testbed",
+  "recommendedPrimitives": [
+    "domainZone",
+    "microGrid",
+    "systemBus",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "网络/集群/系统测试床（Testbed）拓扑与第三方测评方案图",
+    "强调端口规模、收敛比与测试闭环"
+  ],
+  "avoidWhen": [
+    "不需要细节拓扑、侧重宏观行业应用展示时"
+  ],
+  "keywords": [
+    "Clos",
+    "组网",
+    "测试床",
+    "拓扑",
+    "验收",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "硬朗工程组网蓝图，自上而下整齐排布 Core/Spine/Leaf 交换阵与计算节点阵列，右侧独立深灰框挂接权威测试仪表。",
+    "清晰网络拓扑规范图，以不同线宽与虚实线区分 800G 业务光链与带外管理/测试监控链路。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true,
+    "allowedPaletteFamilies": [
+      "proposal-solemn",
+      "proposal-solemn-family",
+      "proposal-clean"
+    ]
+  }
+}

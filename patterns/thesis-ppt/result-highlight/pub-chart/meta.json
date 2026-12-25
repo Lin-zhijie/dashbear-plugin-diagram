@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "thesis-ppt/result-highlight/pub-chart",
+  "scene": "thesis-ppt",
+  "sceneLabel": "学位论文与答辩 PPT",
+  "category": "result-highlight",
+  "categoryLabel": "实物与实测亮点展板",
+  "style": "pub-chart",
+  "styleLabel": "顶会定量数据图风",
+  "title": "答辩大屏高对比亮点加速比图（matplotlib 300 DPI）",
+  "summary": "专为投影大屏优化的高对比、超大字号（13–15pt）核心加速比与收益瀑布/柱状图。",
+  "engine": "matplotlib",
+  "profile": "comparison",
+  "track": "paper-arch",
+  "diagramType": "comparison",
+  "recommendedTheme": "okabe-ito-academic",
+  "layoutArchetype": "ppt-hero-chart",
+  "recommendedPrimitives": [],
+  "whenToUse": [
+    "答辩 PPT 实验总结页：一图讲清核心加速比/能耗降幅/精度跃升",
+    "远距离投影需大字号直读"
+  ],
+  "avoidWhen": [
+    "论文正文紧凑双栏图（字号过大）"
+  ],
+  "keywords": [
+    "答辩图",
+    "加速比",
+    "大字号",
+    "matplotlib",
+    "PPT"
+  ],
+  "defaultToneExamples": [
+    "答辩大屏一击必杀柱状图，基线全部淡灰后退，本文方案以深藏青/高对比蓝突出，顶部超大字直标 3.4× 加速。",
+    "零噪音宽屏定量图，去边框去冗余图例，把数字和结论直接印在柱顶让评委远距秒懂。"
+  ],
+  "templateFile": "template.py",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 220,
+    "minRenderedFontPt": 11,
+    "forbidCandyColors": true
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/research-roadmap/solemn-blueprint",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "research-roadmap",
+  "categoryLabel": "研究思路与技术路线",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "双轨汇聚工程技术路线蓝图（严肃工程风）",
+  "summary": "软硬件双轨并行演进、关键节点交叉协同、最终汇聚到系统集成与示范验收的工程路线图。",
+  "engine": "drawio",
+  "profile": "roadmap",
+  "track": "proposal-clean",
+  "diagramType": "pipeline",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "dual-track-convergence",
+  "recommendedPrimitives": [
+    "blockArrow",
+    "stepBadge",
+    "domainZone",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "软硬件协同攻关项目（如芯片+协议栈+系统集成）",
+    "避免所有技术路线都长成同一种三明治模板"
+  ],
+  "avoidWhen": [
+    "单条线性无协同的纯理论研究"
+  ],
+  "keywords": [
+    "双轨汇聚",
+    "软硬协同",
+    "技术路线",
+    "蓝图",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "深墨青与深藏青双轨平行蓝图，上轨推进核心硬件研制，下轨推进软件协议栈攻关，在右侧系统联调节点强力汇流。",
+    "硬朗工程推进图，横向四阶段里程碑贯穿全图，以粗实线双向箭头标示软硬协同接口反馈。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true,
+    "allowedPaletteFamilies": [
+      "proposal-solemn",
+      "proposal-solemn-family",
+      "proposal-clean"
+    ]
+  }
+}

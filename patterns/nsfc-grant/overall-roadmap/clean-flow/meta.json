@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "nsfc-grant/overall-roadmap/clean-flow",
+  "scene": "nsfc-grant",
+  "sceneLabel": "国自然 / 基金申请书",
+  "category": "overall-roadmap",
+  "categoryLabel": "申请书总技术路线图",
+  "style": "clean-flow",
+  "styleLabel": "清爽流程与路线风",
+  "title": "国自然四维咬合总技术路线图（清爽流程风）",
+  "summary": "科学问题 → 研究内容（1/2/3）→ 关键方法 → 实验验证四层严丝合缝，是基金评审最看重的路线总图。",
+  "engine": "drawio",
+  "profile": "roadmap",
+  "track": "proposal-clean",
+  "diagramType": "pipeline",
+  "recommendedTheme": "proposal-clean",
+  "layoutArchetype": "nsfc-four-layer-roadmap",
+  "recommendedPrimitives": [
+    "domainZone",
+    "blockArrow",
+    "stepBadge",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "国自然「研究方案及可行性分析」核心总技术路线图",
+    "需要一眼看清研究内容 1/2/3 之间的递进关系"
+  ],
+  "avoidWhen": [
+    "单篇顶会论文（顶会不需要基金式总技术路线图）"
+  ],
+  "keywords": [
+    "国自然",
+    "技术路线",
+    "研究内容",
+    "研究方案",
+    "基金"
+  ],
+  "defaultToneExamples": [
+    "清朗利落基金路线图，自上而下串联科学假说、三项递进研究内容与闭环验证，浅冷灰底区隔层级，蓝箭指向核心目标。",
+    "白底细框高可读性构图，用右侧反馈闭环线连接实验验证与理论模型修正，体现研究内在逻辑自洽。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 7.5,
+    "forbidCandyColors": true
+  }
+}

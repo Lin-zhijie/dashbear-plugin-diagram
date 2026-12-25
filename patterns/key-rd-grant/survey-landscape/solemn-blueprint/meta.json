@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/survey-landscape/solemn-blueprint",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "survey-landscape",
+  "categoryLabel": "国内外现状与代差",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "国内外技术路线与瓶颈代差蓝图（严肃工程风）",
+  "summary": "无依赖原图的结构化代差矩阵，以深藏青与冷灰对比国际领跑路线与国内卡脖子缺口。",
+  "engine": "drawio",
+  "profile": "comparison",
+  "track": "proposal-clean",
+  "diagramType": "comparison",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "gap-matrix-blueprint",
+  "recommendedPrimitives": [
+    "domainZone",
+    "floatingTag",
+    "blockArrow"
+  ],
+  "whenToUse": [
+    "需要将国外闭源生态、国内现状与本项目突破点做结构化三列对比",
+    "不需要堆叠实拍素材时"
+  ],
+  "avoidWhen": [
+    "评审更期待直观硬件/实测对比证据墙时（建议用 survey-mosaic）"
+  ],
+  "keywords": [
+    "代差",
+    "瓶颈",
+    "国内外对比",
+    "蓝图",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "国家级申报书庄重冷峻蓝图，左侧冷灰框解构现有国际垄断与国内短板，右侧深藏青粗箭锚定本项目自主替代路径。",
+    "纯白底锐角硬框三列对照，零糖果色，以深绛红细边精准圈出 3 项卡脖子指标缺口。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true,
+    "allowedPaletteFamilies": [
+      "proposal-solemn",
+      "proposal-solemn-family",
+      "proposal-clean"
+    ]
+  }
+}

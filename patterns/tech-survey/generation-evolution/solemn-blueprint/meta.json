@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "tech-survey/generation-evolution/solemn-blueprint",
+  "scene": "tech-survey",
+  "sceneLabel": "综述 / 白皮书 / 架构文档",
+  "category": "generation-evolution",
+  "categoryLabel": "代际与标准演进图",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "代际标准与架构演进时间轴（严肃工程风）",
+  "summary": "贯穿全宽的主时间轴 + 上下交替排布代际里程碑与关键速率/架构跃升指标，适合白皮书与综述。",
+  "engine": "drawio",
+  "profile": "timeline",
+  "track": "proposal-clean",
+  "diagramType": "hardware-timeline",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "milestone-evolution-axis",
+  "recommendedPrimitives": [
+    "driverBand",
+    "stepBadge",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "产业白皮书、标准演进（如 100G→200G→400G→800G→1.6T）、芯片代际更迭",
+    "交代技术范式跃迁节点"
+  ],
+  "avoidWhen": [
+    "短期月度项目进度甘特（请用 key-rd-grant/schedule-governance）"
+  ],
+  "keywords": [
+    "代际演进",
+    "时间轴",
+    "标准",
+    "路线图",
+    "白皮书",
+    "综述"
+  ],
+  "defaultToneExamples": [
+    "厚重产业演进时间轴，中央深藏青粗箭自左向右贯通五代标准，上下交替挂载关键技术拐点与量化速率跨越。",
+    "冷峻工程演进蓝图，以阶梯式底纹深度体现从早期探索到下一代前沿的代差跃迁。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 170,
+    "minRenderedFontPt": 7,
+    "forbidCandyColors": true
+  }
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 160" width="300" height="160">
+  <rect width="300" height="160" rx="8" fill="#FFFFFF"/>
+  
+        <rect x="14" y="34" width="76" height="94" rx="4" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.2"/>
+        <rect x="22" y="52" width="60" height="18" rx="2" fill="#E2E8F0"/>
+        <rect x="22" y="78" width="60" height="18" rx="2" fill="#E2E8F0"/>
+        <rect x="22" y="104" width="60" height="14" rx="2" fill="#EEF3F8"/>
+        <path d="M94 78 L108 78 L108 73 L116 81 L108 89 L108 84 L94 84 Z" fill="#1E3A5F"/>
+        <rect x="118" y="34" width="76" height="94" rx="4" fill="#EEF3F8" stroke="#1E3A5F" stroke-width="1.6"/>
+        <rect x="126" y="52" width="60" height="20" rx="2" fill="#FFFFFF" stroke="#1E3A5F" stroke-width="1"/>
+        <rect x="126" y="80" width="60" height="20" rx="2" fill="#FFFFFF" stroke="#1E3A5F" stroke-width="1"/>
+        <path d="M198 78 L212 78 L212 73 L220 81 L212 89 L212 84 L198 84 Z" fill="#1E3A5F"/>
+        <rect x="222" y="34" width="64" height="94" rx="4" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.2"/>
+        <rect x="230" y="56" width="48" height="46" rx="3" fill="#1E3A5F" opacity="0.16" stroke="#1E3A5F" stroke-width="1.2"/>
+  <text x="14" y="154" font-family="Microsoft YaHei, Arial, sans-serif" font-size="9" fill="#64748B">key-rd-grant / solemn-blueprint</text>
+</svg>

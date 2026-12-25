@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "thesis-ppt/hero-overview/exhibition-real",
+  "scene": "thesis-ppt",
+  "sceneLabel": "学位论文与答辩 PPT",
+  "category": "hero-overview",
+  "categoryLabel": "答辩核心贡献总览",
+  "style": "exhibition-real",
+  "styleLabel": "展厅实物 / 3D 混排风",
+  "title": "16:9 答辩核心贡献全景展板（展厅实物风）",
+  "summary": "面向开题/中期/毕业答辩 PPT 首页总览，16:9 宽屏大字号（≥12pt）融合研究背景、核心系统与实物成果。",
+  "engine": "drawio",
+  "profile": "exhibition-board",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "widescreen-hero",
+  "recommendedPrimitives": [
+    "verticalSpineBanner",
+    "photoSlot",
+    "semanticFeatureRail"
+  ],
+  "whenToUse": [
+    "硕博答辩 PPT 第 3–5 页核心贡献总览",
+    "大屏投影远距离观看，需要极强视觉聚焦与大字号"
+  ],
+  "avoidWhen": [
+    "双栏小字号 SCI 论文（字号与宽高比完全不同）"
+  ],
+  "keywords": [
+    "答辩",
+    "PPT",
+    "16:9",
+    "核心贡献",
+    "展厅",
+    "学位论文"
+  ],
+  "defaultToneExamples": [
+    "16:9 宽屏大屏演说展板，左竖深蓝标题条锚定论文主题，中央三层实物与核心框架递进，右侧大字提炼三大创新贡献。",
+    "高对比远距可读答辩图，字号全面拉大至 16–20px，精简文字至每处 ≤6 字关键词，一眼锁住评委注意力。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 220,
+    "minRenderedFontPt": 11,
+    "forbidCandyColors": true,
+    "requireSourceAttribution": true,
+    "requireAspectFixed": true
+  }
+}

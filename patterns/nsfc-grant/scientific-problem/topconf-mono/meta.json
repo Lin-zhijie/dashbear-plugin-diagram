@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "nsfc-grant/scientific-problem/topconf-mono",
+  "scene": "nsfc-grant",
+  "sceneLabel": "国自然 / 基金申请书",
+  "category": "scientific-problem",
+  "categoryLabel": "科学问题与瓶颈图",
+  "style": "topconf-mono",
+  "styleLabel": "顶会极简黑白点睛风",
+  "title": "物理矛盾与极限权衡机理图（极简黑白点睛）",
+  "summary": "用极简黑白张力模型揭示现有理论的帕累托边界与本文打破权衡的物理机制。",
+  "engine": "drawio",
+  "profile": "comparison",
+  "track": "paper-arch",
+  "diagramType": "comparison",
+  "recommendedTheme": "topconf-mono-accent",
+  "layoutArchetype": "tradeoff-tension",
+  "recommendedPrimitives": [
+    "floatingTag",
+    "blockArrow",
+    "stepBadge"
+  ],
+  "whenToUse": [
+    "强调基础理论/物理机制中的二元权衡（如精度 vs 开销、吞吐 vs 尾延迟）",
+    "偏理论/基础研究型国自然申请书"
+  ],
+  "avoidWhen": [
+    "偏多模块工程集成方案"
+  ],
+  "keywords": [
+    "帕累托",
+    "权衡",
+    "理论瓶颈",
+    "国自然",
+    "黑白"
+  ],
+  "defaultToneExamples": [
+    "极简学术黑白机制图，细黑线刻画传统不可兼得的二元权衡边界，唯一深蓝/深红突破箭直指本文新自由度。",
+    "克制纯粹的科学原理草图，零花哨色块，靠空间对称与关键符号公式直达本质。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 7.5,
+    "forbidCandyColors": true
+  }
+}

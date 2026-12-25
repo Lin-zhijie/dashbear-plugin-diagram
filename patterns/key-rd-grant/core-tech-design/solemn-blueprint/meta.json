@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/core-tech-design/solemn-blueprint",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "core-tech-design",
+  "categoryLabel": "关键技术与微架构方案",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "关键技术攻关方案蓝图（严肃工程风 · ≥8pt）",
+  "summary": "专为申报书正文关键技术章节打造，兼顾硬核工程模块细节与 Word 160mm 排版 ≥8.0pt 大字号。",
+  "engine": "drawio",
+  "profile": "mechanism",
+  "track": "proposal-clean",
+  "diagramType": "mechanism",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "core-mechanism-blueprint",
+  "recommendedPrimitives": [
+    "domainZone",
+    "stepBadge",
+    "systemBus",
+    "blockArrow"
+  ],
+  "whenToUse": [
+    "重点研发「研究内容」中各关键技术点的原理与方案图",
+    "既要体现技术深度，又不能缩小成论文蚂蚁字"
+  ],
+  "avoidWhen": [
+    "宏观示范应用图（请用 exhibition-real）"
+  ],
+  "keywords": [
+    "关键技术",
+    "核心机理",
+    "技术方案",
+    "申报书",
+    "大字号"
+  ],
+  "defaultToneExamples": [
+    "严肃工科机理蓝图，画布宽控制在 860px 内保 Word 排版 ≥8.5pt，以深墨青标示本文自研机制与关键参数阈值。",
+    "去繁就简的硬核原理剖面，炭黑硬线刻画系统主流程，仅用深绛红虚框与序号圆标突出三大技术突破点。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true,
+    "allowedPaletteFamilies": [
+      "proposal-solemn",
+      "proposal-solemn-family",
+      "proposal-clean"
+    ]
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/schedule-governance/solemn-blueprint",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "schedule-governance",
+  "categoryLabel": "进度 TRL 与组织风控",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "36 个月 TRL 跃升甘特与里程碑蓝图（严肃工程风）",
+  "summary": "按 3 年/6 半年刻度展开各课题研发进度、技术就绪度（TRL 4→8）跃升点与中期/结题考核闸门。",
+  "engine": "drawio",
+  "profile": "timeline",
+  "track": "proposal-clean",
+  "diagramType": "hardware-timeline",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "trl-gantt-blueprint",
+  "recommendedPrimitives": [
+    "driverBand",
+    "stepBadge",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "重点研发「年度计划与里程碑」「技术就绪度演进图」",
+    "评审核查各课题进度衔接与中期节点合理性"
+  ],
+  "avoidWhen": [
+    "组织管理架构或人员分工（请用 clean-flow 治理架构）"
+  ],
+  "keywords": [
+    "进度",
+    "甘特图",
+    "TRL",
+    "里程碑",
+    "36个月",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "庄重工程进度甘特蓝图，顶部 36 个月时间标尺配深绛红中期/结题竖向闸门线，阶梯式色条凸显 TRL 逐级跃升。",
+    "清晰可审计项目排期表，每条课题泳道只标关键交付里程碑菱形点，杜绝密密麻麻日历文字。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true,
+    "allowedPaletteFamilies": [
+      "proposal-solemn",
+      "proposal-solemn-family",
+      "proposal-clean"
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/motivation/topconf-mono",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "motivation",
+  "categoryLabel": "背景与动机图",
+  "style": "topconf-mono",
+  "styleLabel": "顶会极简黑白点睛风",
+  "title": "SCI 痛点动机对照图（极简黑白点睛）",
+  "summary": "左右对照呈现现有方案的结构性瓶颈与本文核心切入点，单点亮色直击增益。",
+  "engine": "drawio",
+  "profile": "comparison",
+  "track": "paper-arch",
+  "diagramType": "comparison",
+  "recommendedTheme": "topconf-mono-accent",
+  "layoutArchetype": "split-comparison",
+  "recommendedPrimitives": [
+    "floatingTag",
+    "blockArrow",
+    "stepBadge"
+  ],
+  "whenToUse": [
+    "论文 Introduction / Motivation 首图（Figure 1）",
+    "需要 3 秒讲清现有方法为何失效、本文差量在哪里"
+  ],
+  "avoidWhen": [
+    "需要展示完整系统内部 10+ 细节模块",
+    "纯实验数值对比（请用 quantitative-chart）"
+  ],
+  "keywords": [
+    "动机",
+    "痛点",
+    "对比",
+    "Figure1",
+    "瓶颈",
+    "SCI",
+    "顶会"
+  ],
+  "defaultToneExamples": [
+    "冷峻黑白对比，左侧灰线揭示传统架构尾延迟阻塞点，右侧唯一深蓝高光直指本文旁路卸载切入点。",
+    "双栏紧致镜面对照，白底炭黑线框保持零视觉噪音，仅用深红虚线框锚定现有瓶颈与差量突破。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

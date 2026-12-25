@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 160" width="300" height="160">
+  <rect width="300" height="160" rx="8" fill="#FFFFFF"/>
+  
+        <line x1="18" y1="128" x2="284" y2="128" stroke="#1E293B" stroke-width="1.4"/>
+        <line x1="172" y1="22" x2="172" y2="128" stroke="#B91C1C" stroke-width="1.2" stroke-dasharray="3 2"/>
+        <rect x="24" y="28" width="76" height="16" rx="2" fill="#CBD5E1" stroke="#1E293B" stroke-width="0.9"/>
+        <rect x="104" y="28" width="84" height="16" rx="2" fill="#E2E8F0" stroke="#64748B" stroke-width="0.9"/>
+        <rect x="24" y="54" width="66" height="16" rx="2" fill="#1E3A5F" opacity="0.85"/>
+        <rect x="94" y="54" width="92" height="16" rx="2" fill="#0F766E" opacity="0.8"/>
+        <rect x="64" y="80" width="108" height="16" rx="2" fill="#EEF3F8" stroke="#1E3A5F" stroke-width="1.2"/>
+        <rect x="176" y="80" width="86" height="16" rx="2" fill="#1E3A5F" opacity="0.24" stroke="#1E3A5F" stroke-width="1.2"/>
+        <rect x="130" y="104" width="132" height="16" rx="2" fill="#F1F5F9" stroke="#1E293B" stroke-width="1"/>
+  <text x="14" y="154" font-family="Microsoft YaHei, Arial, sans-serif" font-size="9" fill="#64748B">key-rd-grant / solemn-blueprint</text>
+</svg>

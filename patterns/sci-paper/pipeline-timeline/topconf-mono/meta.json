@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/pipeline-timeline/topconf-mono",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "pipeline-timeline",
+  "categoryLabel": "流水甘特与时序图",
+  "style": "topconf-mono",
+  "styleLabel": "顶会极简黑白点睛风",
+  "title": "协议交互与纳秒级时序图（顶会黑白点睛）",
+  "summary": "竖向生命线或双轨时序刻度，黑白线稿刻画消息往返，单色高亮省去的 RTT 延迟。",
+  "engine": "drawio",
+  "profile": "timeline",
+  "track": "paper-arch",
+  "diagramType": "hardware-timeline",
+  "recommendedTheme": "topconf-mono-accent",
+  "layoutArchetype": "protocol-sequence",
+  "recommendedPrimitives": [
+    "stepBadge",
+    "floatingTag",
+    "blockArrow"
+  ],
+  "whenToUse": [
+    "网络 RTT 缩减、零拷贝握手、硬件原子操作时序论证",
+    "强调节省的具体周期数或微秒级路径"
+  ],
+  "avoidWhen": [
+    "超过 6 条并发线程的大规模调度甘特（请用 journal-layered）"
+  ],
+  "keywords": [
+    "RTT",
+    "握手",
+    "时序",
+    "延迟",
+    "黑白",
+    "协议"
+  ],
+  "defaultToneExamples": [
+    "干净利落黑白时序剖面，水平时间轴标清微秒刻度，斜向报文箭线配单色深蓝括弧醒目标出 1-RTT 缩减收益。",
+    "极简双线对比时序，上轨灰色展示传统多次往返，下轨黑色实线呈现本文单程直达。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

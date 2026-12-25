@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/overall-panorama/solemn-blueprint",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "overall-panorama",
+  "categoryLabel": "总体架构与示范全景",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "重点研发全栈总体技术架构蓝图（严肃工程风）",
+  "summary": "锐角硬框、全栈分层、横向贯通标准/安全/测试双侧保障栏的经典工程总架构图。",
+  "engine": "drawio",
+  "profile": "architecture",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "blueprint-full-stack",
+  "recommendedPrimitives": [
+    "domainZone",
+    "verticalSpineBanner",
+    "systemBus",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "偏软件/体系/标准类重点研发总体架构图",
+    "评审偏好清晰模块边界与接口层次的严谨蓝图"
+  ],
+  "avoidWhen": [
+    "同一申报书已连续 3 张纯框图（请与 exhibition-real / anchor-hybrid 交替节奏）"
+  ],
+  "keywords": [
+    "全栈架构",
+    "总体技术",
+    "蓝图",
+    "工程",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "严肃工信部/科技部工程蓝图风，深藏青与冷灰构筑四层全栈体系，左右双侧窄竖条承载标准规范与测试验证支撑。",
+    "锐角白底厚重架构图，粗实线勾勒核心自研层，其余配套层用浅灰细边退居背景，大字号保证 A4 打印一目了然。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true,
+    "allowedPaletteFamilies": [
+      "proposal-solemn",
+      "proposal-solemn-family",
+      "proposal-clean"
+    ]
+  }
+}

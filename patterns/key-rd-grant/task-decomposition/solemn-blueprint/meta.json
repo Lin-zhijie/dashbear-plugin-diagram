@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/task-decomposition/solemn-blueprint",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "task-decomposition",
+  "categoryLabel": "课题分解与接口契约",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "课题目标分解与参研协同蓝图（严肃工程风）",
+  "summary": "清晰刻画总项目目标到各课题、各参研单位的纵向拆解与横向接口闭环。",
+  "engine": "drawio",
+  "profile": "roadmap",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "hierarchy-interface-map",
+  "recommendedPrimitives": [
+    "domainZone",
+    "blockArrow",
+    "floatingTag",
+    "stepBadge"
+  ],
+  "whenToUse": [
+    "课题内部子任务分工、单位协同矩阵、WBS 分解图",
+    "要求严肃清晰、信息密度均衡"
+  ],
+  "avoidWhen": [
+    "需要强视觉冲击的封面级总体架构图"
+  ],
+  "keywords": [
+    "课题分解",
+    "参研单位",
+    "协同",
+    "WBS",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "严谨项目工程 WBS 蓝图，顶部深藏青横梁锚定项目总目标，下方分列五个独立课题柱并以底部横向集成总线串联。",
+    "冷峻黑白灰课题协同图，实线箭头表征硬件/软件交付流，虚线箭头表征指标验收反馈流。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true,
+    "allowedPaletteFamilies": [
+      "proposal-solemn",
+      "proposal-solemn-family",
+      "proposal-clean"
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/task-decomposition/anchor-hybrid",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "task-decomposition",
+  "categoryLabel": "课题分解与接口契约",
+  "style": "anchor-hybrid",
+  "styleLabel": "图中有图锚点风",
+  "title": "多课题分解与接口契约锚点图（图中有图风）",
+  "summary": "宏观五课题协同骨架 + 核心课题节点内嵌微缩实景/硬件锚点，兼顾逻辑接口与视觉记忆。",
+  "engine": "drawio",
+  "profile": "roadmap",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-clean",
+  "layoutArchetype": "task-anchor-network",
+  "recommendedPrimitives": [
+    "domainZone",
+    "photoSlot",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "重点研发「课题设置与相互关系图」「多课题接口契约图」",
+    "希望课题关系图既交代清楚 I1–I12 接口流向，又避免干瘪纯文字方块"
+  ],
+  "avoidWhen": [
+    "课题之间只有简单 1→2→3 串联时"
+  ],
+  "keywords": [
+    "课题分解",
+    "课题关系",
+    "接口契约",
+    "图中有图",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "图中有图协同关系图，外层以锐角冷灰框标定五个课题职责与接口编号，核心硬件与示范课题内嵌微缩实景锚点破除单调。",
+    "中心辐射式课题联接蓝图，中央总体集成课题承接四周攻关课题，接口箭线标注清晰数据/样机交付契约。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true
+  }
+}

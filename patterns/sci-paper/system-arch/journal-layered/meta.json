@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/system-arch/journal-layered",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "system-arch",
+  "categoryLabel": "系统总体架构图",
+  "style": "journal-layered",
+  "styleLabel": "顶刊克制分层色风",
+  "title": "SCI 系统总体分层架构图（顶刊分层色）",
+  "summary": "控制面/数据面/硬件层三层清朗嵌套，功能域低饱和色跨层守恒，对标顶刊系统总图。",
+  "engine": "drawio",
+  "profile": "architecture",
+  "track": "journal-mechanism",
+  "diagramType": "architecture",
+  "recommendedTheme": "paper-arch",
+  "layoutArchetype": "layered-stack",
+  "recommendedPrimitives": [
+    "domainZone",
+    "systemBus",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "论文 System Overview（Figure 2/3）",
+    "系统同时包含上层编排、核心引擎与底层基础设施"
+  ],
+  "avoidWhen": [
+    "纯串行算法步骤（请用 mechanism-protocol）",
+    "单芯片寄存器级细节（请用 hardware-microarch）"
+  ],
+  "keywords": [
+    "系统架构",
+    "分层",
+    "Overview",
+    "控制面",
+    "数据面",
+    "顶刊"
+  ],
+  "defaultToneExamples": [
+    "顶刊克制分层建筑感，极浅冷灰托底，蓝/青/琥珀三低饱和功能域从上至下垂直对齐，聚焦中层调度引擎。",
+    "端到端系统全览，外框真嵌套区分控制面与数据面，底部宽灰色硬件总线承托全图重心。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

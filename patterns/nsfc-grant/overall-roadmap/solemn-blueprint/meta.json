@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "nsfc-grant/overall-roadmap/solemn-blueprint",
+  "scene": "nsfc-grant",
+  "sceneLabel": "国自然 / 基金申请书",
+  "category": "overall-roadmap",
+  "categoryLabel": "申请书总技术路线图",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "重点基金立体技术路线蓝图（严肃工程风）",
+  "summary": "面向国自然重点/重大/杰青项目，以深藏青与冷灰蓝构建兼具理论深度与平台支撑的立体路线图。",
+  "engine": "drawio",
+  "profile": "roadmap",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "nsfc-key-blueprint",
+  "recommendedPrimitives": [
+    "domainZone",
+    "verticalSpineBanner",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "国自然重点/优青/杰青/联合基金等体量较大的基金申请书",
+    "同时包含基础理论、关键算法与原型平台验证"
+  ],
+  "avoidWhen": [
+    "体量精巧的青年基金（建议用 clean-flow 更显轻灵）"
+  ],
+  "keywords": [
+    "重点基金",
+    "杰青",
+    "技术路线",
+    "蓝图",
+    "国自然"
+  ],
+  "defaultToneExamples": [
+    "厚重克制重点基金蓝图，左竖栏锚定核心科学问题，主区三层由理论建模向下贯通至原型系统验证，深藏青与灰蓝层次分明。",
+    "严肃工科基金路线图，锐角硬框无冗余装饰，字号严格 ≥8.0pt 保障评审电脑/纸质双端舒适阅读。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 7.5,
+    "forbidCandyColors": true
+  }
+}

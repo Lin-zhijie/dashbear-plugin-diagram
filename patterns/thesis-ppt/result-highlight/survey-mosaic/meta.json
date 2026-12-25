@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "thesis-ppt/result-highlight/survey-mosaic",
+  "scene": "thesis-ppt",
+  "sceneLabel": "学位论文与答辩 PPT",
+  "category": "result-highlight",
+  "categoryLabel": "实物与实测亮点展板",
+  "style": "survey-mosaic",
+  "styleLabel": "现状多宫格拼盘风",
+  "title": "答辩样机实物与实测亮点拼盘（多宫格展板风）",
+  "summary": "展示硬件样机/系统界面实拍 + 关键实测亮点徽章，答辩尾声快速强化工程含金量。",
+  "engine": "drawio",
+  "profile": "survey-mosaic",
+  "track": "proposal-clean",
+  "diagramType": "comparison",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "result-showcase-mosaic",
+  "recommendedPrimitives": [
+    "photoSlot",
+    "imageEmbedFrame",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "答辩 PPT 实验验证与成果展示页",
+    "学位论文实物系统/开源生态落地展示"
+  ],
+  "avoidWhen": [
+    "纯统计柱状对比（请用 pub-chart）"
+  ],
+  "keywords": [
+    "实物样机",
+    "成果展板",
+    "答辩",
+    "多宫格",
+    "亮点"
+  ],
+  "defaultToneExamples": [
+    "高质感答辩成果展板，2×2 大格实拍/界面替换槽配醒目指标角标，底部一行总览发表论文、专利与开源实绩。",
+    "极简宽屏实证拼盘，大留白衬托真实硬件样机与测试台架，杜绝文字墙干扰听众。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 220,
+    "minRenderedFontPt": 11,
+    "forbidCandyColors": true,
+    "requireSourceAttribution": true,
+    "requireAspectFixed": true
+  }
+}

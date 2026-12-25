@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "tech-survey/generation-evolution/survey-mosaic",
+  "scene": "tech-survey",
+  "sceneLabel": "综述 / 白皮书 / 架构文档",
+  "category": "generation-evolution",
+  "categoryLabel": "代际与标准演进图",
+  "style": "survey-mosaic",
+  "styleLabel": "现状多宫格拼盘风",
+  "title": "代际代表系统图文演进墙（现状多宫格风）",
+  "summary": "时间轴串联每一代最具代表性的真实硬件/架构原图卡片，兼具视觉冲击与历史纵深感。",
+  "engine": "drawio",
+  "profile": "survey-mosaic",
+  "track": "proposal-clean",
+  "diagramType": "comparison",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "visual-evolution-strip",
+  "recommendedPrimitives": [
+    "photoSlot",
+    "imageEmbedFrame",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "技术史综述、行业白皮书硬件演进展页",
+    "手头有各代官方产品图或经典论文架构图"
+  ],
+  "avoidWhen": [
+    "无公开图示素材时（请用 solemn-blueprint）"
+  ],
+  "keywords": [
+    "演进墙",
+    "硬件史",
+    "多宫格",
+    "白皮书",
+    "综述"
+  ],
+  "defaultToneExamples": [
+    "博物馆展陈式代际演进墙，横向时间轴贯穿 4–6 枚规整代表图卡，清晰标明出处年份与代际性能飞跃。",
+    "规整细黑框图文带，视觉聚焦硬件形态与架构代差演变，底部一条趋势线总结演进规律。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 170,
+    "minRenderedFontPt": 7,
+    "forbidCandyColors": true,
+    "requireSourceAttribution": true,
+    "requireAspectFixed": true
+  }
+}

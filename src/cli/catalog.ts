@@ -26,6 +26,17 @@ const edit = {
   tone: z.string().optional().describe("一句话绘图基调（一图一精灵）"),
   profile: profileEnum.optional(),
   track: trackEnum.optional(),
+  patternId: z
+    .string()
+    .optional()
+    .describe("参考三维样板 ID（如 sci-paper/hardware-microarch/journal-layered）"),
+  layoutArchetype: z.string().optional().describe("构图原型标签（供 audit-deck 跨图防撞）"),
+  series: z.string().optional().describe("批次或版本系列名（如 v4-展厅定稿）"),
+  supersedes: z
+    .string()
+    .optional()
+    .describe("替代/升级自哪张旧图的 key（画廊自动折叠旧代形成版本演进链；空串解除关联）"),
+  archived: z.boolean().optional().describe("是否归档移出主画廊（不删文件、不断引用）"),
 };
 const force = z.boolean().optional().describe("先备份并记录历史再替换");
 const save = {
@@ -107,7 +118,59 @@ export const commands: Record<string, ReturnType<typeof cmd>> = {
   find: cmd("按关键词搜索", { ...filter, query: text }, "--query fig"),
   show: cmd("读取源图和体检", { key }, "--key fig1"),
   sync: cmd("按磁盘重建索引", {}),
-  annotate: cmd("修改图示元数据", { key, ...edit }, "--key fig1 --note draft"),
+  annotate: cmd("修改图示元数据（支持章节、版本链与归档）", { key, ...edit, group: group.optional() }, "--key fig1 --note draft"),
+  archive: cmd("归档图示移出主画廊（不删文件、不断文稿引用）", { key }, "--key old-fig1"),
+  unarchive: cmd("取消归档，恢复图示至主画廊", { key }, "--key old-fig1"),
+  "pattern list": cmd(
+    "浏览三维绘图样板库（写作场景 × 功能小类 × 表现风格）",
+    {
+      scene: text
+        .optional()
+        .describe("写作场景：sci-paper | key-rd-grant | nsfc-grant | thesis-ppt | tech-survey"),
+      category: text.optional().describe("功能小类 ID（如 overall-panorama / system-arch）"),
+      style: text
+        .optional()
+        .describe("表现风格：topconf-mono | journal-layered | solemn-blueprint | exhibition-real | survey-mosaic | anchor-hybrid | clean-flow | pub-chart"),
+      engine: z.enum(["drawio", "matplotlib"]).optional().describe("引擎类型过滤"),
+      profile: profileEnum.optional(),
+    },
+    "--scene key-rd-grant",
+  ),
+  "pattern search": cmd(
+    "按关键词检索三维绘图样板库",
+    {
+      query: text.describe("关键词（如 重点研发 展厅 / 芯片 微架构 / 国自然 路线）"),
+      scene: text.optional(),
+      style: text.optional(),
+      engine: z.enum(["drawio", "matplotlib"]).optional(),
+    },
+    '--query 展厅',
+  ),
+  "pattern show": cmd(
+    "读取指定样板的专属提示词、可执行约束与骨架详情",
+    {
+      id: text.describe("样板 ID（<scene>/<category>/<style>）"),
+      includeTemplate: z.boolean().optional().describe("是否一并返回完整模板源码"),
+    },
+    "--id key-rd-grant/overall-panorama/exhibition-real",
+  ),
+  "pattern init": cmd(
+    "基于样板初始化可编辑图示或定量图表脚本（请按真实内容深度重构，勿照抄）",
+    {
+      id: text.describe("样板 ID（<scene>/<category>/<style>）"),
+      key: key.optional().describe("直接入库建图时的稳定图示标识"),
+      title: text.optional().describe("图示标题"),
+      tone: z.string().optional().describe("一句话绘图基调（一图一精灵）"),
+      theme: palette.optional().describe("覆盖推荐主题 ID"),
+      profile: profileEnum.optional(),
+      track: trackEnum.optional(),
+      chapter: z.string().optional().describe("所属章节"),
+      group: group.optional().describe("所属集合/分组名"),
+      supersedes: z.string().optional().describe("替代/升级自哪张旧图的 key"),
+      out: text.optional().describe("写出到指定文件路径（.drawio 或 .py）"),
+    },
+    "--id sci-paper/system-arch/journal-layered --key fig-arch",
+  ),
   "template list": cmd("列出科研骨架模板", {
     profile: profileEnum.optional(),
   }),
@@ -122,6 +185,9 @@ export const commands: Record<string, ReturnType<typeof cmd>> = {
       out: text.optional().describe("写出到指定 .drawio 文件路径"),
       key: key.optional().describe("直接入库建图时的稳定图示标识"),
       title: text.optional().describe("图示标题"),
+      chapter: z.string().optional().describe("所属论文章节"),
+      group: group.optional().describe("所属集合/分组名（不存在时自动创建）"),
+      supersedes: z.string().optional().describe("替代/升级自哪张旧图的 key"),
     },
     "--template hardware-bus-microarch --theme paper-arch",
   ),
@@ -183,13 +249,14 @@ export const commands: Record<string, ReturnType<typeof cmd>> = {
     { key, name, force, expect: text.optional() },
     "--key fig1 --name v2",
   ),
-  "group list": cmd("列出分组", {}),
+  "group list": cmd("列出分组/集合", {}),
   "group create": cmd(
-    "新增普通组或按类型的智能组",
+    "新增集合或按类型的智能组",
     { group, diagramType: kind.optional() },
     "--group paper",
   ),
-  "group add": cmd("加入普通组", { group, key }, "--group paper --key fig1"),
+  "group delete": cmd("删除空或手动集合（不删图示）", { group }, "--group paper"),
+  "group add": cmd("加入集合（不存在时自动创建）", { group, key }, "--group paper --key fig1"),
   "group remove": cmd(
     "移除组内关联",
     { group, key },

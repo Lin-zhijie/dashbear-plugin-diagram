@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "thesis-ppt/hero-overview/anchor-hybrid",
+  "scene": "thesis-ppt",
+  "sceneLabel": "学位论文与答辩 PPT",
+  "category": "hero-overview",
+  "categoryLabel": "答辩核心贡献总览",
+  "style": "anchor-hybrid",
+  "styleLabel": "图中有图锚点风",
+  "title": "核心创新点关联锚点总图（图中有图风）",
+  "summary": "以三大创新点为骨架，每个创新节点内嵌该章节代表性微缩图，助力评委快速建立全局记忆。",
+  "engine": "drawio",
+  "profile": "roadmap",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-clean",
+  "layoutArchetype": "innovation-anchor-triptych",
+  "recommendedPrimitives": [
+    "domainZone",
+    "photoSlot",
+    "blockArrow",
+    "stepBadge"
+  ],
+  "whenToUse": [
+    "学位论文「第一章 绪论 · 主要研究工作」或答辩 PPT「创新点总结页」",
+    "希望把三个工作串成一个有机整体而非孤立拼接"
+  ],
+  "avoidWhen": [
+    "单一小节内部机理详图"
+  ],
+  "keywords": [
+    "创新点",
+    "图中有图",
+    "答辩",
+    "学位论文",
+    "锚点"
+  ],
+  "defaultToneExamples": [
+    "三联画创新锚点总图，顶部一条科学问题总纲串联下方三座带微缩主图的创新支柱，底部收束至统一性能收益。",
+    "宽屏清爽叙事图，用序号 ①②③ 与大箭头体现递进逻辑，每项创新内嵌清晰微缩图锚点增强视觉辨识。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 220,
+    "minRenderedFontPt": 11,
+    "forbidCandyColors": true
+  }
+}

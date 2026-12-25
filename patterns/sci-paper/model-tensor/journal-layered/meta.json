@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/model-tensor/journal-layered",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "model-tensor",
+  "categoryLabel": "模型与张量流图",
+  "style": "journal-layered",
+  "styleLabel": "顶刊克制分层色风",
+  "title": "神经网络与张量变换架构图（顶刊分层色）",
+  "summary": "按算子类别着色（注意力/归一化/投影/损失），沿连线标注张量维度 [B,H,N,d]。",
+  "engine": "drawio",
+  "profile": "model",
+  "track": "journal-mechanism",
+  "diagramType": "architecture",
+  "recommendedTheme": "paper-arch",
+  "layoutArchetype": "tensor-backbone",
+  "recommendedPrimitives": [
+    "domainZone",
+    "ratioBar",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "AI/ML 顶会（NeurIPS/ICML/ICLR/CVPR）模型总图与模块放大图",
+    "需要显式表达特征融合、残差连接与维度变化"
+  ],
+  "avoidWhen": [
+    "传统系统或硬件电路架构"
+  ],
+  "keywords": [
+    "神经网络",
+    "Transformer",
+    "张量",
+    "模型",
+    "AI",
+    "算子"
+  ],
+  "defaultToneExamples": [
+    "顶会精致模型图，低饱和蓝/青/暖琥珀三色区分编码、注意力与解码算子，残差跳连以利落圆弧绕行，主焦在核心创新块。",
+    "模块递归放大构图，左侧主干紧凑表达整体数据流，右侧放大框细致拆解核心算子的张量维度变换。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

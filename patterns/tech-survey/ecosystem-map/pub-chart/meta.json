@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "tech-survey/ecosystem-map/pub-chart",
+  "scene": "tech-survey",
+  "sceneLabel": "综述 / 白皮书 / 架构文档",
+  "category": "ecosystem-map",
+  "categoryLabel": "生态栈与基准总览",
+  "style": "pub-chart",
+  "styleLabel": "顶会定量数据图风",
+  "title": "跨代/跨产品定量基准帕累托图（matplotlib 300 DPI）",
+  "summary": "出版级跨产品基准散点/气泡/分组柱状对比脚本，直观呈现帕累托前沿与代际性能趋势。",
+  "engine": "matplotlib",
+  "profile": "comparison",
+  "track": "paper-arch",
+  "diagramType": "comparison",
+  "recommendedTheme": "okabe-ito-academic",
+  "layoutArchetype": "benchmark-pareto-chart",
+  "recommendedPrimitives": [],
+  "whenToUse": [
+    "综述/白皮书「主流系统定量基准对比」「性能-功耗帕累托前沿」",
+    "展示多代或多个公开系统的实测坐标分布"
+  ],
+  "avoidWhen": [
+    "非定量概念层次（请用 solemn-blueprint）"
+  ],
+  "keywords": [
+    "基准对比",
+    "帕累托",
+    "白皮书",
+    "综述",
+    "matplotlib",
+    "定量"
+  ],
+  "defaultToneExamples": [
+    "白皮书权威帕累托散点基准图，对数坐标清晰拉开代际跨度，虚线勾勒帕累托前沿并直标各代表系统名称与年份。",
+    "克制多系列定量评测图，Okabe-Ito 学术配色区分架构阵营，无顶右边框并附完整数据来源注脚。"
+  ],
+  "templateFile": "template.py",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 170,
+    "minRenderedFontPt": 7,
+    "forbidCandyColors": true
+  }
+}

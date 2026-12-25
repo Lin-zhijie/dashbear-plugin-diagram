@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "nsfc-grant/scientific-problem/clean-flow",
+  "scene": "nsfc-grant",
+  "sceneLabel": "国自然 / 基金申请书",
+  "category": "scientific-problem",
+  "categoryLabel": "科学问题与瓶颈图",
+  "style": "clean-flow",
+  "styleLabel": "清爽流程与路线风",
+  "title": "国自然科学问题凝练图（清爽流程风）",
+  "summary": "帮助函评专家 3 分钟看懂“国家/学科痛点 → 核心物理/数学矛盾 → 拟解决关键科学问题”。",
+  "engine": "drawio",
+  "profile": "mechanism",
+  "track": "proposal-clean",
+  "diagramType": "mechanism",
+  "recommendedTheme": "flow-minimal",
+  "layoutArchetype": "problem-distillation",
+  "recommendedPrimitives": [
+    "blockArrow",
+    "stepBadge",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "国自然「立项依据」收尾图，承上启下引出科学问题与科学假说",
+    "面上/青年/重点基金通用"
+  ],
+  "avoidWhen": [
+    "技术路线总图（请用 overall-roadmap）"
+  ],
+  "keywords": [
+    "国自然",
+    "科学问题",
+    "立项依据",
+    "科学假说",
+    "瓶颈"
+  ],
+  "defaultToneExamples": [
+    "清澈思辨科学叙事，白底黑线由宏观现象逐层漏斗收束至核心科学矛盾，唯一深蓝锚框点亮本文科学假说。",
+    "留白宽裕的基金立项总括图，左列两项对立约束形成张力碰撞，右列粗箭引出拟突破的关键科学问题。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 7.5,
+    "forbidCandyColors": true
+  }
+}

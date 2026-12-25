@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "tech-survey/taxonomy-tree/clean-flow",
+  "scene": "tech-survey",
+  "sceneLabel": "综述 / 白皮书 / 架构文档",
+  "category": "taxonomy-tree",
+  "categoryLabel": "领域分类谱系树",
+  "style": "clean-flow",
+  "styleLabel": "清爽流程与路线风",
+  "title": "领域技术分类谱系树（清爽流程风）",
+  "summary": "自左向右展开三级分类谱系树，叶节点挂载代表性顶会/系统工作，适合综述核心 Taxonomy 图。",
+  "engine": "drawio",
+  "profile": "architecture",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "flow-minimal",
+  "layoutArchetype": "horizontal-taxonomy-tree",
+  "recommendedPrimitives": [
+    "domainZone",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "ACM CSUR / IEEE ComST 综述论文分类总图（Taxonomy）",
+    "技术调研报告中梳理主流流派"
+  ],
+  "avoidWhen": [
+    "强调年代先后顺序的演进图（请用 generation-evolution）"
+  ],
+  "keywords": [
+    "综述",
+    "分类树",
+    "Taxonomy",
+    "谱系",
+    "调研"
+  ],
+  "defaultToneExamples": [
+    "清朗树状分类谱系，根→一级流派→二级技术→代表系统由左向右工整正交分支，纯白底细框保高密度下依然清爽。",
+    "结构严谨的学术分类图，一级分支施以极浅中性灰底，叶节点整齐列举代表工作及年份（如 FlowTurbo'25）。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 170,
+    "minRenderedFontPt": 7,
+    "forbidCandyColors": true
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/mechanism-protocol/topconf-mono",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "mechanism-protocol",
+  "categoryLabel": "算法与协议机理图",
+  "style": "topconf-mono",
+  "styleLabel": "顶会极简黑白点睛风",
+  "title": "协议交互与编号分镜机理图（顶会黑白点睛）",
+  "summary": "用编号徽章 ①–⑥ 串联状态流转与报文反馈闭环，唯一强调色标示核心创新动作。",
+  "engine": "drawio",
+  "profile": "mechanism",
+  "track": "paper-arch",
+  "diagramType": "mechanism",
+  "recommendedTheme": "topconf-mono-accent",
+  "layoutArchetype": "numbered-feedback-loop",
+  "recommendedPrimitives": [
+    "stepBadge",
+    "slotQueue",
+    "lockBadge",
+    "blockArrow"
+  ],
+  "whenToUse": [
+    "网络协议、拥塞控制、分布式一致性、并发锁/调度算法机理",
+    "需要按时间因果顺序讲清 4–8 步交互"
+  ],
+  "avoidWhen": [
+    "无状态静态模块清单"
+  ],
+  "keywords": [
+    "协议",
+    "机理",
+    "状态机",
+    "闭环",
+    "编号分镜",
+    "拥塞控制"
+  ],
+  "defaultToneExamples": [
+    "顶会协议分镜白板风，纯白细黑线刻画发端-网络-收端闭环，用深蓝色 ①–⑥ 序号圆标精确引导阅读顺序。",
+    "克制黑白因果机理图，正常报文走细黑实线，唯一深红虚线反馈环突出本文快速拥塞通知路径。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

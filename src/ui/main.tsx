@@ -1,65 +1,75 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Archive,
+  ArchiveRestore,
+  ArrowDownAZ,
   ArrowRight,
+  BookOpen,
+  Boxes,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
+  Clock,
+  Download,
+  FileText,
   FolderOpen,
   FolderPlus,
+  GitBranch,
+  HardDrive,
+  History,
+  Images,
   Layers,
   LayoutGrid,
+  Link2,
+  List,
   LoaderCircle,
+  Network,
+  PanelLeft,
+  PanelRight,
   Pencil,
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Upload,
   Workflow,
   X,
-  List,
-  ArrowDownAZ,
-  Upload,
-  Download,
-  PanelLeft,
-  PanelRight,
-  Boxes,
-  Network,
-  GitCompare,
-  Route,
-  ChartGantt,
-  Shapes,
-  Clock,
-  ImageOff,
-  GitBranch,
-  HardDrive,
-  Images,
 } from "lucide-react";
 import {
   embedded,
   firstInspectorSync,
   firstObject,
   hasHostInspector,
-  isInspectorPanel,
-  objectKey,
-  reportOpen,
-  type InspectorActionPayload,
-  type InspectorSyncPayload,
-  type OpenObject,
-  reportPage,
-  ready,
   invoke,
+  isInspectorPanel,
+  labels,
+  listBacklinks,
+  objectKey,
+  profileLabels,
+  profileToDiagramType,
+  ready,
+  reportOpen,
+  reportPage,
   sendInspectorAction,
   sendInspectorSync,
   switchRoot,
-  labels,
-  profileLabels,
-  profileToDiagramType,
+  type BacklinkItem,
+  type CheckGate,
+  type InspectorActionPayload,
+  type InspectorSyncPayload,
+  type OpenObject,
   type Palette,
   type Row,
+  type SuggestedLineage,
   type TemplateDescriptor,
 } from "./bridge";
 import { Editor } from "./Editor";
 import { Drawer } from "./Drawer";
 import { ExportDialog, type ExportTarget } from "./ExportDialog";
+import { PatternLibraryModal } from "./PatternLibraryModal";
 import {
   Preview,
   previewFile,
@@ -74,6 +84,9 @@ import {
 import "./style.css";
 
 type Draft = React.ComponentProps<typeof Editor>["draft"];
+type ViewScope = "active" | "in-use" | "unreferenced" | "recent" | "archived";
+type GroupByMode = "none" | "chapter" | "collection";
+
 const conditions: Record<string, (r: Row) => boolean> = {
   缺少缩略图: (r) => !previewFile(r),
   导出过期: (r) => !!r.stale.length,
@@ -81,17 +94,30 @@ const conditions: Record<string, (r: Row) => boolean> = {
   含变体: (r) => r.variantCount > 0,
 };
 
-const icons = [Network, Workflow, GitCompare, Route, ChartGantt, Shapes];
+const gateLabels: Record<CheckGate, string> = {
+  pass: "门禁通过",
+  warn: "需改进",
+  fail: "门禁拦截",
+};
+
+const UNCLASSIFIED_CHAPTER = "__unclassified__";
+
+function normalizeChapterLabel(ch?: string): string {
+  return (ch || "").trim();
+}
+
 function TreeSection({
   label,
   children,
   action,
+  defaultOpen = true,
 }: {
   label: string;
   children: React.ReactNode;
   action?: React.ReactNode;
+  defaultOpen?: boolean;
 }) {
-  const [open, toggle] = useState(true);
+  const [open, toggle] = useState(defaultOpen);
   return (
     <section>
       <div className="rail">
@@ -105,6 +131,7 @@ function TreeSection({
     </section>
   );
 }
+
 function App() {
   // 数据与视图状态分开保留，退出全屏编辑后恢复原筛选及滚动位置。
   const [loadFailed, setLoadFailed] = useState(false);
@@ -113,12 +140,31 @@ function App() {
   const [rows, setRows] = useState<Row[]>([]),
     [groups, setGroups] = useState<Group[]>([]),
     [palettes, setPalettes] = useState<Palette[]>([]),
+    [suggestedLineages, setSuggestedLineages] = useState<SuggestedLineage[]>([]),
+    [backlinks, setBacklinks] = useState<BacklinkItem[]>([]),
     [active, setActive] = useState("");
+
+  // 顶层视图切面与结构化分类状态
+  const [viewScope, setViewScope] = useState<ViewScope>("active");
+  const [sourceDocFilter, setSourceDocFilter] = useState("");
   const [group, setGroup] = useState(""),
+    [chapterFilter, setChapterFilter] = useState(""),
     [type, setType] = useState(""),
+    [gateFilter, setGateFilter] = useState<CheckGate | "">(""),
     [palette, setPalette] = useState(""),
     [state, setState] = useState(""),
     [query, setQuery] = useState("");
+  const [collapseOld, setCollapseOld] = useState(true);
+  const [groupBy, setGroupBy] = useState<GroupByMode>("none");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [patternOpen, setPatternOpen] = useState(false);
+
+  // 多选批量整理 & 存量版本链整理弹窗
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [cleanupDismissed, setCleanupDismissed] = useState(false);
+  const [cleanupSelected, setCleanupSelected] = useState<Set<string>>(() => new Set());
+
   const [key, setKey] = useState(""),
     [operation, setOperation] = useState<"refresh" | "action">(),
     [message, setMessage] = useState(""),
@@ -133,6 +179,7 @@ function App() {
     [list, setList] = useState(false),
     [sort, setSort] = useState("title");
   const file = useRef<HTMLInputElement>(null);
+  const filterWrapRef = useRef<HTMLDivElement>(null);
   const [exportTarget, setExportTarget] = useState<ExportTarget>();
   const [editorVersion, setEditorVersion] = useState(0);
   const [dockedInspector, setDockedInspector] = useState(false);
@@ -150,6 +197,19 @@ function App() {
     if (!draft && gallery.current)
       gallery.current.scrollTop = lastScroll.current;
   }, [draft]);
+
+  // 点击外部收起筛选浮层
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onPointer = (e: PointerEvent) => {
+      if (filterWrapRef.current && !filterWrapRef.current.contains(e.target as Node)) {
+        setFilterOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointer);
+    return () => window.removeEventListener("pointerdown", onPointer);
+  }, [filterOpen]);
+
   useEffect(() => {
     if (modal !== "新建图示" || templates.length) return;
     let live = true;
@@ -162,21 +222,25 @@ function App() {
       live = false;
     };
   }, [modal, templates.length]);
+
   useEffect(() => {
     if (!message) return;
     const t = setTimeout(() => setMessage(""), 5000);
     return () => clearTimeout(t);
   }, [message]);
+
   async function refresh() {
     refreshPending.current = false;
-    const [workspace, snapshot] = await Promise.all([
+    const [workspace, snapshot, refs] = await Promise.all([
       ready,
       invoke<{
         items: Row[];
         groups: Group[];
         palettes: Palette[];
         active: string;
+        suggestedLineages?: SuggestedLineage[];
       }>("diagram.gallery"),
+      listBacklinks(),
     ]);
     if (refreshPending.current) return;
     setDockedInspector(hasHostInspector());
@@ -186,8 +250,11 @@ function App() {
     setGroups(snapshot.groups);
     setPalettes(snapshot.palettes);
     setActive(snapshot.active);
+    setSuggestedLineages(snapshot.suggestedLineages ?? []);
+    setBacklinks(refs);
     setVersion((v) => v + 1);
   }
+
   async function run(fn: () => Promise<unknown>, msg?: string) {
     if (running.current) return;
     running.current = true;
@@ -210,6 +277,7 @@ function App() {
       setOperation(undefined);
     }
   }
+
   const [request, setRequest] = useState<OpenObject>();
   const [verifiedVariant, setVerifiedVariant] = useState<OpenObject>();
   useEffect(() => {
@@ -228,7 +296,6 @@ function App() {
     if (draft || modal || exportTarget) return;
     const update = () => {
       if (detailLocked.current) return;
-      // React 提交 busy 之前也可能收到连续通知。已有读取期间的变更合并到下一次刷新。
       if (running.current) refreshPending.current = true;
       else void run(refresh);
     };
@@ -236,30 +303,190 @@ function App() {
     window.addEventListener("gallery-refresh", update);
     return () => window.removeEventListener("gallery-refresh", update);
   }, [draft, modal, exportTarget, busy, version]);
-  const available = rows.filter(
-    (r) =>
-      (!group || r.groups.includes(group)) &&
-      (!type || r.diagramType === type) &&
-      (!palette || r.palette === palette) &&
-      (!state || conditions[state](r)) &&
-      [r.key, r.title, r.chapter, r.note]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+
+  // ── 派生索引：跨插件文稿反链、章节聚合、版本折叠计数 ──
+  const backlinksByKey = useMemo(() => {
+    const map = new Map<string, BacklinkItem[]>();
+    for (const item of backlinks) {
+      const list = map.get(item.targetKey) ?? [];
+      list.push(item);
+      map.set(item.targetKey, list);
+    }
+    return map;
+  }, [backlinks]);
+
+  const citingDocs = useMemo(() => {
+    const map = new Map<string, { key: string; title: string; count: number }>();
+    for (const bl of backlinks) {
+      const id = `${bl.sourcePluginId}:${bl.sourceKey}`;
+      const existing = map.get(id);
+      if (existing) existing.count += 1;
+      else map.set(id, { key: id, title: bl.sourceTitle, count: 1 });
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count || a.title.localeCompare(b.title, "zh-CN"));
+  }, [backlinks]);
+
+  const activeRows = useMemo(() => rows.filter((r) => !r.archived), [rows]);
+  const archivedRows = useMemo(() => rows.filter((r) => !!r.archived), [rows]);
+  const hasLineages = useMemo(
+    () => activeRows.some((r) => (r.versionTotal ?? 1) > 1),
+    [activeRows],
   );
-  available.sort((a, b) =>
-    sort === "recent"
-      ? b.updatedAt.localeCompare(a.updatedAt)
-      : (sort === "type"
-          ? labels[a.diagramType].localeCompare(labels[b.diagramType], "zh-CN")
-          : 0) || a.title.localeCompare(b.title, "zh-CN", { numeric: true }),
+  const hiddenOldCount = useMemo(
+    () => activeRows.filter((r) => r.isLatest === false).length,
+    [activeRows],
   );
-  const current = available.find((r) => r.key === key);
+  const inUseActiveCount = useMemo(
+    () => activeRows.filter((r) => (backlinksByKey.get(r.key)?.length ?? 0) > 0).length,
+    [activeRows, backlinksByKey],
+  );
+  const unreferencedActiveCount = useMemo(
+    () =>
+      activeRows.filter(
+        (r) =>
+          (backlinksByKey.get(r.key)?.length ?? 0) === 0 &&
+          (!collapseOld || r.isLatest !== false),
+      ).length,
+    [activeRows, backlinksByKey, collapseOld],
+  );
+
+  // 自动聚合章节（仅统计活跃图）
+  const chapterTree = useMemo(() => {
+    const counts = new Map<string, number>();
+    let emptyCount = 0;
+    for (const r of activeRows) {
+      if (collapseOld && r.isLatest === false) continue;
+      const ch = normalizeChapterLabel(r.chapter);
+      if (!ch) emptyCount += 1;
+      else counts.set(ch, (counts.get(ch) ?? 0) + 1);
+    }
+    const items = [...counts.entries()]
+      .sort(([a], [b]) => a.localeCompare(b, "zh-CN", { numeric: true }))
+      .map(([name, count]) => ({ id: name, label: name, count }));
+    if (emptyCount > 0) {
+      items.push({ id: UNCLASSIFIED_CHAPTER, label: "未分章节", count: emptyCount });
+    }
+    return items;
+  }, [activeRows, collapseOld]);
+
+  const manualGroups = useMemo(() => groups.filter((g) => !g.diagramType), [groups]);
+
+  // ── 过滤与排序 ──
+  const available = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = rows.filter((r) => {
+      // 1. 顶层视图切面
+      if (viewScope === "archived") {
+        if (!r.archived) return false;
+      } else {
+        if (r.archived) return false;
+        // 若开启「仅看最新代」且未搜索、未切到「文稿在用」（文稿可能引用特定历史代），自动折叠旧代
+        if (collapseOld && !q && viewScope !== "in-use" && r.isLatest === false) {
+          return false;
+        }
+        if (viewScope === "in-use") {
+          const refs = backlinksByKey.get(r.key) ?? [];
+          if (!refs.length) return false;
+          if (
+            sourceDocFilter &&
+            !refs.some((bl) => `${bl.sourcePluginId}:${bl.sourceKey}` === sourceDocFilter)
+          ) {
+            return false;
+          }
+        }
+        if (viewScope === "unreferenced") {
+          if ((backlinksByKey.get(r.key)?.length ?? 0) > 0) return false;
+        }
+      }
+      // 2. 集合 / 章节
+      if (group && !r.groups.includes(group)) return false;
+      if (chapterFilter) {
+        const ch = normalizeChapterLabel(r.chapter);
+        if (chapterFilter === UNCLASSIFIED_CHAPTER) {
+          if (ch) return false;
+        } else if (ch !== chapterFilter) {
+          return false;
+        }
+      }
+      // 3. 顶栏高级筛选
+      if (type && r.diagramType !== type) return false;
+      if (gateFilter && resolveGate(r) !== gateFilter) return false;
+      if (palette && r.palette !== palette) return false;
+      if (state && !conditions[state](r)) return false;
+      // 4. 关键词搜索
+      if (
+        q &&
+        ![r.key, r.title, r.chapter, r.note, r.tone || "", r.series || ""]
+          .join(" ")
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const effectiveSort = viewScope === "recent" ? "recent" : sort;
+    list.sort((a, b) =>
+      effectiveSort === "recent"
+        ? b.updatedAt.localeCompare(a.updatedAt)
+        : (effectiveSort === "type"
+            ? (labels[a.diagramType] ?? "").localeCompare(labels[b.diagramType] ?? "", "zh-CN")
+            : 0) || a.title.localeCompare(b.title, "zh-CN", { numeric: true }),
+    );
+    return list;
+  }, [
+    rows,
+    viewScope,
+    collapseOld,
+    sourceDocFilter,
+    backlinksByKey,
+    group,
+    chapterFilter,
+    type,
+    gateFilter,
+    palette,
+    state,
+    query,
+    sort,
+  ]);
+
+  // ── 分组展示切片 ──
+  const groupedSections = useMemo(() => {
+    if (groupBy === "none") return [{ id: "all", label: "", items: available }];
+    const map = new Map<string, Row[]>();
+    for (const r of available) {
+      if (groupBy === "chapter") {
+        const bucket = normalizeChapterLabel(r.chapter) || "未分章节";
+        const arr = map.get(bucket) ?? [];
+        arr.push(r);
+        map.set(bucket, arr);
+      } else {
+        const cols = r.groups.filter((gName) => manualGroups.some((mg) => mg.name === gName));
+        const buckets = cols.length ? cols : ["未归入集合"];
+        for (const b of buckets) {
+          const arr = map.get(b) ?? [];
+          arr.push(r);
+          map.set(b, arr);
+        }
+      }
+    }
+    return [...map.entries()]
+      .sort(([a], [b]) => {
+        if (a === "未分章节" || a === "未归入集合") return 1;
+        if (b === "未分章节" || b === "未归入集合") return -1;
+        return a.localeCompare(b, "zh-CN", { numeric: true });
+      })
+      .map(([label, items]) => ({ id: label, label, items }));
+  }, [available, groupBy, manualGroups]);
+
+  // 当前选中用于检视的图示（允许查看已归档/历史代，不因折叠而丢失）
+  const current = rows.find((r) => r.key === key);
+
   useEffect(() => {
-    // 同一张图在编辑器和检视栏之间切换时保持聊天，不短暂跳回空画廊。
     if (!request && !draft && !current && version) reportPage(null);
   }, [request, current, draft, version]);
-  // 宿主挂靠检视器模式：主画廊负责发布 page-context 并实时向右侧栏检视器同步选中图键。
+
   useEffect(() => {
     if (!dockedInspector || draft || !version) return;
     if (current) {
@@ -277,7 +504,7 @@ function App() {
       ...(focus ? { focus: true } : {}),
     });
   }, [dockedInspector, draft, current, version, inspectorDirty]);
-  // 接收宿主右侧栏检视器发回的编辑、导出、刷新、关闭与未保存状态。
+
   useEffect(() => {
     if (!dockedInspector) return;
     const onAction = (e: Event) => {
@@ -304,11 +531,12 @@ function App() {
     window.addEventListener("inspector-action", onAction);
     return () => window.removeEventListener("inspector-action", onAction);
   }, [dockedInspector, rows]);
+
   // Wait for the drawer to commit and report its context before acknowledging.
   useEffect(() => {
     if (!request) return;
-    const fail = (message: string) => {
-      reportOpen(request, undefined, message);
+    const fail = (msg: string) => {
+      reportOpen(request, undefined, msg);
       setRequest(undefined);
     };
     if (draft || modal || exportTarget || detailLocked.current)
@@ -317,10 +545,12 @@ function App() {
     if (loadFailed) return fail("画廊加载失败");
     if (!version || busy) return;
     const id = objectKey(request);
-    const matches = rows.filter(r => r.key === id);
+    const matches = rows.filter((r) => r.key === id);
     if (!id || matches.length !== 1 || !matches[0].actualSha256)
       return fail("找不到唯一的已保存图示，请检查图键和路径");
-    const variant = request.path?.replaceAll("\\", "/").match(/\/variants\/([^/]+)\.drawio$/)?.[1];
+    const variant = request.path
+      ?.replaceAll("\\", "/")
+      .match(/\/variants\/([^/]+)\.drawio$/)?.[1];
     if (variant && request !== verifiedVariant) {
       let live = true;
       void invoke<{ variants: string[] }>("variant.list", { key: id })
@@ -329,25 +559,70 @@ function App() {
           if (variants.includes(variant)) setVerifiedVariant(request);
           else fail("图示变体不存在");
         })
-        .catch(() => { if (live) fail("无法读取图示变体"); });
-      return () => { live = false; };
+        .catch(() => {
+          if (live) fail("无法读取图示变体");
+        });
+      return () => {
+        live = false;
+      };
     }
     if (current?.key !== id) {
-      clear();
+      clearAllFilters();
+      if (matches[0].archived) setViewScope("archived");
       setKey(id);
       return;
     }
     reportOpen(request, current.key);
     setRequest(undefined);
-  }, [request, verifiedVariant, current, draft, modal, exportTarget, rows, version, busy, loadFailed]);
+  }, [
+    request,
+    verifiedVariant,
+    current,
+    draft,
+    modal,
+    exportTarget,
+    rows,
+    version,
+    busy,
+    loadFailed,
+  ]);
+
   const get = (id: string) => palettes.find((p) => p.id === id) ?? palettes[0];
-  function clear() {
+
+  function clearAllFilters() {
+    setViewScope("active");
+    setSourceDocFilter("");
     setGroup("");
+    setChapterFilter("");
     setType("");
-    setState("");
+    setGateFilter("");
     setPalette("");
+    setState("");
     setQuery("");
   }
+
+  function clearPopoverFilters() {
+    setType("");
+    setGateFilter("");
+    setPalette("");
+    setState("");
+  }
+
+  function toggleSelectKey(k: string) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      if (next.size > 0) setSelectMode(true);
+      return next;
+    });
+  }
+
+  function exitSelectMode() {
+    setSelectMode(false);
+    setSelectedKeys(new Set());
+  }
+
   function edit(k: string) {
     cancelDetail();
     lastScroll.current = gallery.current?.scrollTop ?? 0;
@@ -355,11 +630,14 @@ function App() {
       setDraft(await invoke<Row>("diagram.show", { key: k })),
     );
   }
-  // 首次展开详情会改变列数。等双击结束再重排，避免第二击落在另一张图上。
+
   function selectCard(event: React.MouseEvent<HTMLElement>, id: string) {
-    if ((event.target as Element).closest(".actions")) return;
+    if ((event.target as Element).closest(".actions, .card-check")) return;
+    if (selectMode || event.ctrlKey || event.metaKey) {
+      toggleSelectKey(id);
+      return;
+    }
     if (dockedInspector) {
-      // 挂靠到宿主右侧栏后画廊列数不变，单击直接同步并聚焦图示详情标签（已分栏则原地刷新）。
       focusInspectorNext.current = true;
       if (key === id) {
         sendInspectorSync({ key: id, version, focus: true });
@@ -371,6 +649,7 @@ function App() {
     if (!event.detail || current) setKey(id);
     else pendingDetail.current = window.setTimeout(() => setKey(id), 300);
   }
+
   if (draft)
     return (
       <Editor
@@ -385,11 +664,11 @@ function App() {
         close={(saved) => {
           if (saved) {
             const created = !rows.some((r) => r.key === draft.key);
-            if (created) clear();
+            if (created) clearAllFilters();
             if (created || current) setKey(draft.key);
             if (!created)
-              setRows((rows) =>
-                rows.map((r) =>
+              setRows((prev) =>
+                prev.map((r) =>
                   r.key === draft.key ? { ...r, actualSha256: saved } : r,
                 ),
               );
@@ -400,7 +679,6 @@ function App() {
       />
     );
 
-  // 使用新标识创建独立副本，不把用户本地路径或覆盖选项交给桥接层。
   function add(source?: File) {
     void run(
       async () => {
@@ -415,12 +693,16 @@ function App() {
               await source.arrayBuffer(),
             )
           : example(targetPalette);
-        const key = "fig-" + crypto.randomUUID().slice(0, 12);
+        const newKey = "fig-" + crypto.randomUUID().slice(0, 12);
         await invoke(source ? "diagram.new" : "diagram.create", {
-          key,
+          key: newKey,
           title: source?.name.replace(/\.drawio$/i, "") || "跨尺度特征协同架构",
           diagramType: source ? "other" : "architecture",
           palette: active,
+          ...(group ? { group } : {}),
+          ...(chapterFilter && chapterFilter !== UNCLASSIFIED_CHAPTER
+            ? { chapter: chapterFilter }
+            : {}),
           ...(source
             ? {}
             : {
@@ -430,28 +712,179 @@ function App() {
               }),
           xml,
         });
-        clear();
-        setKey(key);
+        clearAllFilters();
+        setKey(newKey);
       },
       source ? "已导入源图副本" : "已创建示例架构图",
     );
   }
-  const filters = [
-    group,
+
+  const popoverFilterCount = [type, gateFilter, palette, state].filter(Boolean).length;
+  const activeFilterPills = [
+    viewScope === "in-use"
+      ? sourceDocFilter
+        ? `在用 · ${citingDocs.find((d) => d.key === sourceDocFilter)?.title || "文稿"}`
+        : "文稿在用"
+      : viewScope === "unreferenced"
+        ? "未引用"
+        : viewScope === "archived"
+          ? "已归档"
+          : "",
+    group ? `集合：${group}` : "",
+    chapterFilter
+      ? `章节：${chapterFilter === UNCLASSIFIED_CHAPTER ? "未分章节" : chapterFilter}`
+      : "",
     labels[type],
+    gateFilter ? gateLabels[gateFilter] : "",
     palette ? paletteTitle(get(palette), palette) : "",
     state,
     query,
   ].filter(Boolean);
-  const pending = rows.filter((r) => r.missing.length || r.stale.length).length;
+
+  const pending = activeRows.filter((r) => r.missing.length || r.stale.length).length;
+  const suggestedOldTotal = suggestedLineages.reduce((acc, c) => acc + c.keys.length - 1, 0);
+
+  const headingTitle =
+    viewScope === "archived"
+      ? "已归档图示"
+      : viewScope === "in-use"
+        ? "文稿在用图示"
+        : viewScope === "unreferenced"
+          ? "未被引用图示"
+          : viewScope === "recent"
+            ? "最近更新"
+            : group
+              ? group
+              : chapterFilter
+                ? chapterFilter === UNCLASSIFIED_CHAPTER
+                  ? "未分章节"
+                  : chapterFilter
+                : list
+                  ? "图示列表"
+                  : "图示画廊";
+
+  const renderCard = (r: Row) => {
+    const refs = backlinksByKey.get(r.key) ?? [];
+    const isChecked = selectedKeys.has(r.key);
+    const hasLineage = (r.versionTotal ?? 1) > 1;
+    const g = gateMeta[resolveGate(r)];
+    return (
+      <article
+        key={r.key}
+        className={[
+          r.key === key ? "selected" : "",
+          isChecked ? "is-checked" : "",
+          r.archived ? "is-archived-card" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        title={list ? undefined : r.title}
+        onClick={(e) => selectCard(e, r.key)}
+        onDoubleClick={(e) => {
+          if (!(e.target as Element).closest(".actions, .card-check") && !selectMode)
+            edit(r.key);
+        }}
+      >
+        <button
+          type="button"
+          className="visual"
+          aria-label={"查看 " + r.title}
+          aria-description="单击查看详情，双击编辑"
+        >
+          <Preview row={r} />
+        </button>
+
+        <div className="card-top-left">
+          <label
+            className={`card-check${selectMode || isChecked ? " is-visible" : ""}`}
+            title="选择此图以批量整理"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <input
+              type="checkbox"
+              checked={isChecked}
+              onChange={() => toggleSelectKey(r.key)}
+              aria-label={`选择 ${r.title}`}
+            />
+          </label>
+          {refs.length > 0 && (
+            <span
+              className="card-pill is-in-use"
+              title={`正在被引用：${refs.map((x) => x.sourceTitle).join("、")}`}
+            >
+              <Link2 />
+              {refs.length === 1 ? "在用" : `在用·${refs.length}`}
+            </span>
+          )}
+          {hasLineage && (
+            <span
+              className="card-pill is-version"
+              title={`版本演进链：第 ${r.versionIndex ?? 1} / ${r.versionTotal} 代`}
+            >
+              v{r.versionIndex ?? 1}
+              {r.isLatest ? ` · ${r.versionTotal}代` : ""}
+            </span>
+          )}
+          {r.archived && <span className="card-pill is-archived">已归档</span>}
+        </div>
+
+        <section>
+          <button type="button" className="heading">
+            <span>{r.title}</span>
+          </button>
+          <div className="info">
+            <span className="badge">{labels[r.diagramType] ?? "其他"}</span>
+            {r.chapter && <span className="chapter-tag" title={r.chapter}>{r.chapter}</span>}
+            <div className="space" />
+            {r.protected ? (
+              <small>
+                <Pencil />
+                {r.editedBy === "human" ? "人工精修" : "外部修改"}
+              </small>
+            ) : (
+              <span className={`gate-badge compact ${g.tone}`}>
+                {r.check.error ? "XML错误" : g.label}
+              </span>
+            )}
+            {!!r.variantCount && (
+              <small title="单图变体/备份数">
+                <GitBranch />
+                {r.variantCount}
+              </small>
+            )}
+          </div>
+        </section>
+
+        <div className="actions">
+          <button type="button" title="编辑" disabled={busy} onClick={() => edit(r.key)}>
+            <Pencil />
+            编辑
+          </button>
+          <button
+            type="button"
+            title="导出"
+            disabled={busy}
+            onClick={() => setExportTarget({ row: r })}
+          >
+            <Download />
+            导出
+          </button>
+        </div>
+      </article>
+    );
+  };
+
   return (
-    <div className="app" onClickCapture={() => {
-      cancelDetail();
-      if (request) {
-        reportOpen(request, undefined, "已取消图示定位");
-        setRequest(undefined);
-      }
-    }}>
+    <div
+      className="app"
+      onClickCapture={() => {
+        cancelDetail();
+        if (request) {
+          reportOpen(request, undefined, "已取消图示定位");
+          setRequest(undefined);
+        }
+      }}
+    >
       {!embedded && (
         <div className="topbar" inert={!!modal}>
           <strong>
@@ -475,14 +908,15 @@ function App() {
           </small>
         </div>
       )}
+
       <header className="toolbar" inert={!!modal}>
         <button
           className="icon"
-          title="筛选栏"
-          aria-label="筛选栏"
+          title="分类导航栏"
+          aria-label="分类导航栏"
           aria-expanded={showFilters}
           onClick={() => {
-            if (current && innerWidth <= 940) {
+            if (current && !dockedInspector && innerWidth <= 940) {
               setKey("");
               setShowFilters(true);
             } else setShowFilters(!showFilters);
@@ -490,16 +924,18 @@ function App() {
         >
           <PanelLeft />
         </button>
+
         <label className="search">
           <Search />
           <input
             type="search"
             aria-label="搜索图示"
-            placeholder="搜索标题、章节或备注"
+            placeholder="搜索标题、章节、标识或备注"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
+
         <div className="seg">
           {[LayoutGrid, List].map((Icon, i) => (
             <button
@@ -514,6 +950,24 @@ function App() {
             </button>
           ))}
         </div>
+
+        <span className="picker" title="画廊分组展示方式">
+          <Layers />
+          <span>
+            {{ none: "平铺", chapter: "按章节", collection: "按集合" }[groupBy]}
+          </span>
+          <ChevronDown />
+          <select
+            aria-label="分组方式"
+            value={groupBy}
+            onChange={(e) => setGroupBy(e.target.value as GroupByMode)}
+          >
+            <option value="none">平铺展示</option>
+            <option value="chapter">按章节分组</option>
+            <option value="collection">按集合分组</option>
+          </select>
+        </span>
+
         <span className="picker sort">
           <ArrowDownAZ />
           <span>
@@ -530,7 +984,128 @@ function App() {
             <option value="type">图类型</option>
           </select>
         </span>
+
+        {hasLineages && viewScope !== "archived" && (
+          <button
+            type="button"
+            className={`pill-toggle${collapseOld ? " is-on" : ""}`}
+            aria-pressed={collapseOld}
+            title={
+              collapseOld
+                ? `已折叠 ${hiddenOldCount} 张历史旧代，仅显示每条版本链最新版（点击展开全部代次）`
+                : "当前展开全部历史代次（点击折叠旧代）"
+            }
+            onClick={() => setCollapseOld((v) => !v)}
+          >
+            <History />
+            {collapseOld ? `仅最新代` : "全部代次"}
+            {collapseOld && hiddenOldCount > 0 && <small>-{hiddenOldCount}</small>}
+          </button>
+        )}
+
+        <div className="filter-pop-wrap" ref={filterWrapRef}>
+          <button
+            type="button"
+            className={`pill-toggle${popoverFilterCount > 0 ? " is-on" : ""}`}
+            aria-expanded={filterOpen}
+            title="按图类型、门禁状态、色板与资产状态筛选"
+            onClick={() => setFilterOpen((v) => !v)}
+          >
+            <SlidersHorizontal />
+            筛选
+            {popoverFilterCount > 0 && <span className="filter-dot">{popoverFilterCount}</span>}
+          </button>
+          {filterOpen && (
+            <div className="filter-popover" role="dialog" aria-label="高级筛选">
+              <div className="fp-head">
+                <strong>细粒度筛选</strong>
+                {popoverFilterCount > 0 && (
+                  <button type="button" className="fp-reset" onClick={clearPopoverFilters}>
+                    重置
+                  </button>
+                )}
+              </div>
+              <div className="fp-section">
+                <span className="fp-label">图类型</span>
+                <div className="fp-chips">
+                  {Object.entries(labels).map(([id, text]) => (
+                    <button
+                      type="button"
+                      key={id}
+                      className={type === id ? "is-active" : ""}
+                      onClick={() => setType(type === id ? "" : id)}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="fp-section">
+                <span className="fp-label">Check v2 门禁</span>
+                <div className="fp-chips">
+                  {(["pass", "warn", "fail"] as const).map((g) => (
+                    <button
+                      type="button"
+                      key={g}
+                      className={gateFilter === g ? "is-active" : ""}
+                      onClick={() => setGateFilter(gateFilter === g ? "" : g)}
+                    >
+                      {gateLabels[g]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="fp-section">
+                <span className="fp-label">资产状态</span>
+                <div className="fp-chips">
+                  {Object.keys(conditions).map((name) => (
+                    <button
+                      type="button"
+                      key={name}
+                      className={state === name ? "is-active" : ""}
+                      onClick={() => setState(state === name ? "" : name)}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="fp-section">
+                <span className="fp-label">主题色板</span>
+                <div className="fp-chips">
+                  {palettes.map((p) => (
+                    <button
+                      type="button"
+                      key={p.id}
+                      className={palette === p.id ? "is-active" : ""}
+                      onClick={() => setPalette(palette === p.id ? "" : p.id)}
+                    >
+                      <Swatch palette={p} />
+                      {paletteTitle(p)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="space" />
+
+        <button
+          type="button"
+          className={`pill-toggle${selectMode ? " is-on" : ""}`}
+          aria-pressed={selectMode}
+          title="批量多选：归档、归入集合、设章节或串联版本链"
+          onClick={() => {
+            if (selectMode) exitSelectMode();
+            else setSelectMode(true);
+          }}
+        >
+          <CheckSquare />
+          {selectMode ? `退出多选` : "批量整理"}
+        </button>
+
         {active && (
           <PalettePicker
             label="新图默认色板"
@@ -578,10 +1153,20 @@ function App() {
         <button
           title="按格式补齐工作区内缺失或过期的导出件"
           disabled={busy || !pending}
-          onClick={() => setExportTarget({ batch: rows })}
+          onClick={() => setExportTarget({ batch: activeRows })}
         >
           <Download />
           批量导出{pending > 0 && <span>{pending}</span>}
+        </button>
+        <button
+          type="button"
+          className={`pill-toggle${patternOpen ? " is-on" : ""}`}
+          title="浏览三维科研绘图样板库（写作场景 × 功能小类 × 表现风格）"
+          disabled={!active || busy}
+          onClick={() => setPatternOpen(true)}
+        >
+          <BookOpen />
+          样板库
         </button>
         <button
           className="primary"
@@ -620,118 +1205,259 @@ function App() {
           <PanelRight />
         </button>
       </header>
-      <div inert={!!modal} className={"body " + (current && !dockedInspector ? "detail" : "")}>
+
+      <div
+        inert={!!modal}
+        className={"body " + (current && !dockedInspector ? "detail" : "")}
+      >
         {showFilters && (
           <nav
-            aria-label="筛选图示"
+            aria-label="分类与视图导航"
             onClick={(e) => {
               if (
                 innerWidth <= 620 &&
-                (e.target as HTMLElement).closest(
-                  "nav>button,nav section>button",
-                )
+                (e.target as HTMLElement).closest("nav>button,nav section>button")
               )
                 setShowFilters(false);
             }}
           >
-            <button className={!filters.length ? "sel" : ""} onClick={clear}>
-              <Images />
-              全部图示<span>{rows.length}</span>
-            </button>
+            <div className="nav-views">
+              <button
+                className={
+                  viewScope === "active" && !group && !chapterFilter ? "sel" : ""
+                }
+                onClick={() => {
+                  setViewScope("active");
+                  setSourceDocFilter("");
+                  setGroup("");
+                  setChapterFilter("");
+                }}
+              >
+                <Images />
+                全部活跃
+                <span>
+                  {collapseOld
+                    ? activeRows.length - hiddenOldCount
+                    : activeRows.length}
+                </span>
+              </button>
+
+              {embedded && (
+                <button
+                  className={viewScope === "in-use" && !sourceDocFilter ? "sel" : ""}
+                  onClick={() => {
+                    setViewScope("in-use");
+                    setSourceDocFilter("");
+                    setGroup("");
+                    setChapterFilter("");
+                  }}
+                >
+                  <Link2 />
+                  文稿在用
+                  <span>{inUseActiveCount}</span>
+                </button>
+              )}
+
+              {embedded && citingDocs.length > 0 && viewScope === "in-use" && (
+                <div className="nav-sub-list">
+                  {citingDocs.map((doc) => (
+                    <button
+                      key={doc.key}
+                      className={sourceDocFilter === doc.key ? "sel" : ""}
+                      title={doc.title}
+                      onClick={() =>
+                        setSourceDocFilter(sourceDocFilter === doc.key ? "" : doc.key)
+                      }
+                    >
+                      <FileText />
+                      <em className="nav-clip">{doc.title}</em>
+                      <span>{doc.count}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {embedded && backlinks.length > 0 && (
+                <button
+                  className={viewScope === "unreferenced" ? "sel" : ""}
+                  onClick={() => {
+                    setViewScope("unreferenced");
+                    setSourceDocFilter("");
+                    setGroup("");
+                    setChapterFilter("");
+                  }}
+                >
+                  <Layers />
+                  未被引用
+                  <span>{unreferencedActiveCount}</span>
+                </button>
+              )}
+
+              <button
+                className={viewScope === "recent" ? "sel" : ""}
+                onClick={() => {
+                  setViewScope("recent");
+                  setSourceDocFilter("");
+                  setGroup("");
+                  setChapterFilter("");
+                }}
+              >
+                <Clock />
+                最近更新
+                <span>
+                  {collapseOld
+                    ? activeRows.length - hiddenOldCount
+                    : activeRows.length}
+                </span>
+              </button>
+
+              <button
+                className={viewScope === "archived" ? "sel" : ""}
+                onClick={() => {
+                  setViewScope("archived");
+                  setSourceDocFilter("");
+                  setGroup("");
+                  setChapterFilter("");
+                }}
+              >
+                <Archive />
+                已归档
+                <span>{archivedRows.length}</span>
+              </button>
+            </div>
+
             <TreeSection
-              label="分组"
+              label="集合 / 批次"
               action={
                 <button
                   className="icon"
-                  title="新建分组"
-                  aria-label="新建分组"
-                  onClick={() => setModal("新建分组")}
+                  title="新建集合"
+                  aria-label="新建集合"
+                  onClick={() => setModal("新建集合")}
                 >
                   <FolderPlus />
                 </button>
               }
             >
-              {groups.map((g) => (
-                <button
-                  key={g.name}
-                  className={group === g.name ? "sel" : ""}
-                  onClick={() => setGroup(group === g.name ? "" : g.name)}
-                >
-                  {g.diagramType ? <Layers /> : <FolderOpen />}
-                  {g.name}
-                  <span>{g.keys.length}</span>
-                </button>
+              {manualGroups.map((g) => (
+                <div key={g.name} className="nav-group-row">
+                  <button
+                    className={group === g.name ? "sel" : ""}
+                    onClick={() => {
+                      if (viewScope === "archived") setViewScope("active");
+                      setGroup(group === g.name ? "" : g.name);
+                    }}
+                  >
+                    <FolderOpen />
+                    <em className="nav-clip">{g.name}</em>
+                    <span>
+                      {
+                        activeRows.filter(
+                          (r) =>
+                            r.groups.includes(g.name) &&
+                            (!collapseOld || r.isLatest !== false),
+                        ).length
+                      }
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="nav-del-btn"
+                    title={`删除集合「${g.name}」（不删图示）`}
+                    aria-label={`删除集合 ${g.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (group === g.name) setGroup("");
+                      void run(
+                        () => invoke("group.delete", { group: g.name }),
+                        `已移除集合「${g.name}」`,
+                      );
+                    }}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
               ))}
-              {!groups.length && (
-                <button onClick={() => setModal("新建分组")}>
+              {!manualGroups.length && (
+                <button onClick={() => setModal("新建集合")}>
                   <Plus />
-                  新建分组
+                  新建集合
                 </button>
               )}
             </TreeSection>
-            <TreeSection label="图类型">
-              {Object.entries(labels).map(([id, v], i) => {
-                const Icon = icons[i] ?? Shapes;
-                return (
-                  <button
-                    key={id}
-                    className={type === id ? "sel" : ""}
-                    onClick={() => setType(type === id ? "" : id)}
-                  >
-                    <Icon />
-                    {v}
-                    <span>
-                      {rows.filter((r) => r.diagramType === id).length}
-                    </span>
-                  </button>
-                );
-              })}
-            </TreeSection>
-            <TreeSection label="色板">
-              {palettes.map((p) => (
+
+            <TreeSection label="按章节浏览">
+              {chapterTree.map((ch) => (
                 <button
-                  key={p.id}
-                  className={palette === p.id ? "sel" : ""}
-                  onClick={() => setPalette(palette === p.id ? "" : p.id)}
+                  key={ch.id}
+                  className={chapterFilter === ch.id ? "sel" : ""}
+                  title={ch.label}
+                  onClick={() => {
+                    if (viewScope === "archived") setViewScope("active");
+                    setChapterFilter(chapterFilter === ch.id ? "" : ch.id);
+                  }}
                 >
-                  <Swatch palette={p} />
-                  {paletteTitle(p)}
-                  <span>{rows.filter((r) => r.palette === p.id).length}</span>
+                  <BookOpen />
+                  <em className="nav-clip">{ch.label}</em>
+                  <span>{ch.count}</span>
                 </button>
               ))}
-            </TreeSection>
-            <TreeSection label="状态">
-              {Object.keys(conditions).map((name, i) => {
-                const Icon = [ImageOff, Clock, Pencil, GitBranch][i];
-                return (
-                  <button
-                    key={name}
-                    className={state === name ? "sel" : ""}
-                    onClick={() => setState(state === name ? "" : name)}
-                  >
-                    <Icon />
-                    {name}
-                    <span>{rows.filter(conditions[name]).length}</span>
-                  </button>
-                );
-              })}
+              {!chapterTree.length && (
+                <small className="nav-empty-hint">暂无章节记录</small>
+              )}
             </TreeSection>
           </nav>
         )}
+
         <main ref={gallery}>
           {rows.length > 0 && (
             <div className="rail gallery-title">
               <h1>
-                {list ? "图示列表" : "图示画廊"}{" "}
-                <small>{available.length}</small>
+                {headingTitle} <small>{available.length}</small>
               </h1>
-              {!!filters.length && (
-                <button onClick={clear}>
-                  {filters.join(" / ")} <X />
+              {!!activeFilterPills.length && (
+                <button onClick={clearAllFilters}>
+                  {activeFilterPills.join(" / ")} <X />
                 </button>
               )}
             </div>
           )}
+
+          {suggestedLineages.length > 0 &&
+            !cleanupDismissed &&
+            viewScope !== "archived" && (
+              <div className="cleanup-banner" role="region" aria-label="多代图示整理建议">
+                <Sparkles />
+                <div className="cleanup-banner-text">
+                  <strong>
+                    发现 {suggestedLineages.length} 组多代同号图示（含 {suggestedOldTotal} 张历史旧代）
+                  </strong>
+                  <span>
+                    串联版本演进链后画廊自动折叠旧版、保留全部历史链接与文件零删除
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    setCleanupSelected(new Set(suggestedLineages.map((c) => c.slot)));
+                    setModal("一键整理版本链");
+                  }}
+                >
+                  预览并整理
+                </button>
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label="暂时忽略"
+                  title="暂时隐藏提示"
+                  onClick={() => setCleanupDismissed(true)}
+                >
+                  <X />
+                </button>
+              </div>
+            )}
+
           {!version && (busy || !loadFailed) ? (
             <div role="status" className="empty">
               <LoaderCircle className="spin" />
@@ -741,121 +1467,193 @@ function App() {
             <div className="empty">
               工作区读取失败<button onClick={() => run(refresh)}>重试</button>
             </div>
+          ) : !available.length ? (
+            <div className="empty">
+              {rows.length ? (
+                <>
+                  {viewScope === "archived" ? <Archive /> : <Search />}
+                  <h2>
+                    {viewScope === "archived"
+                      ? "暂无已归档图示"
+                      : viewScope === "in-use"
+                        ? "暂未检测到文稿引用的图示"
+                        : "没有匹配的图示"}
+                  </h2>
+                  {viewScope !== "archived" && (
+                    <button onClick={clearAllFilters}>返回全部活跃</button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="art">
+                    <Boxes />
+                    <span>
+                      <Network />
+                      <Layers />
+                    </span>
+                    <Workflow />
+                  </div>
+                  <h2>从第一张图开始</h2>
+                  <p>在本地 draw.io 中编辑源图，随时导出 SVG、PDF 和 PNG。</p>
+                  <div className="actions">
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={() => add()}
+                    >
+                      <Plus />
+                      创建示例架构图
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => file.current?.click()}
+                    >
+                      <Upload />
+                      导入 .drawio
+                    </button>
+                  </div>
+                  <small>支持 UTF-8 未压缩 XML，最大 8 MiB</small>
+                </>
+              )}
+            </div>
           ) : (
-            !available.length && (
-              <div className="empty">
-                {rows.length ? (
-                  <>
-                    <Search />
-                    <h2>没有匹配的图示</h2>
-                    <button onClick={clear}>清除筛选</button>
-                  </>
-                ) : (
-                  <>
-                    <div className="art">
-                      <Boxes />
-                      <span>
-                        <Network />
-                        <Layers />
-                      </span>
-                      <Workflow />
+            <div className="gallery-sections">
+              {groupedSections.map((sec) => (
+                <div key={sec.id} className="group-section">
+                  {sec.label && (
+                    <div className="group-heading">
+                      <strong>{sec.label}</strong>
+                      <span>{sec.items.length}</span>
                     </div>
-                    <h2>从第一张图开始</h2>
-                    <p>在本地 draw.io 中编辑源图，随时导出 SVG、PDF 和 PNG。</p>
-                    <div className="actions">
-                      <button
-                        className="primary"
-                        disabled={busy}
-                        onClick={() => add()}
-                      >
-                        <Plus />
-                        创建示例架构图
-                      </button>
-                      <button
-                        disabled={busy}
-                        onClick={() => file.current?.click()}
-                      >
-                        <Upload />
-                        导入 .drawio
-                      </button>
-                    </div>
-                    <small>支持 UTF-8 未压缩 XML，最大 8 MiB</small>
-                  </>
-                )}
-              </div>
-            )
+                  )}
+                  <div className={list ? "grid list" : "grid"}>
+                    {sec.items.map(renderCard)}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
-          <div className={list ? "grid list" : "grid"}>
-            {available.map((r) => (
-              <article
-                key={r.key}
-                className={r.key === key ? "selected" : ""}
-                title={list ? undefined : r.title}
-                onClick={(e) => selectCard(e, r.key)}
-                onDoubleClick={(e) => {
-                  if (!(e.target as Element).closest(".actions")) edit(r.key);
+
+          {selectedKeys.size > 0 && (
+            <div className="batch-bar" role="region" aria-label="批量操作栏">
+              <strong>已选 {selectedKeys.size} 项</strong>
+              <button
+                type="button"
+                onClick={() => {
+                  const allIds = available.map((r) => r.key);
+                  if (allIds.every((id) => selectedKeys.has(id))) {
+                    setSelectedKeys(new Set());
+                  } else {
+                    setSelectedKeys(new Set(allIds));
+                  }
                 }}
               >
+                {available.every((r) => selectedKeys.has(r.key)) ? "取消全选" : "全选当前"}
+              </button>
+              <span className="divider" />
+              {viewScope === "archived" ? (
                 <button
-                  className="visual"
-                  aria-label={"查看 " + r.title}
-                  aria-description="单击查看详情，双击编辑"
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    const keys = [...selectedKeys];
+                    exitSelectMode();
+                    void run(
+                      () =>
+                        invoke("diagram.batch", {
+                          batchOp: "unarchive",
+                          keys,
+                        }),
+                      `已恢复 ${keys.length} 张图示到主画廊`,
+                    );
+                  }}
                 >
-                  <Preview row={r} />
+                  <ArchiveRestore />
+                  恢复至主画廊
                 </button>
-                <section>
-                  <button className="heading">
-                    <span>{r.title}</span>
-                  </button>
-                  <div className="info">
-                    <span className="badge">{labels[r.diagramType]}</span>
-                    <Swatch palette={get(r.palette)} />
-                    <div className="space" />
-                    {r.protected ? (
-                      <small>
-                        <Pencil />
-                        {r.editedBy === "human" ? "人工精修" : "外部修改"}
-                      </small>
-                    ) : (
-                      (() => {
-                        const g = gateMeta[resolveGate(r)];
-                        return (
-                          <span className={`gate-badge compact ${g.tone}`}>
-                            {r.check.error ? "XML错误" : g.label}
-                          </span>
-                        );
-                      })()
-                    )}
-                    {!!r.variantCount && (
-                      <small title="变体数量">
-                        <GitBranch />
-                        {r.variantCount}
-                      </small>
-                    )}
-                  </div>
-                </section>
-                <div className="actions">
-                  <button
-                    title="编辑"
-                    disabled={busy}
-                    onClick={() => edit(r.key)}
-                  >
-                    <Pencil />
-                    编辑
-                  </button>
-                  <button
-                    title="导出"
-                    disabled={busy}
-                    onClick={() => setExportTarget({ row: r })}
-                  >
-                    <Download />
-                    导出
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    const keys = [...selectedKeys];
+                    exitSelectMode();
+                    void run(
+                      () =>
+                        invoke("diagram.batch", {
+                          batchOp: "archive",
+                          keys,
+                        }),
+                      `已归档 ${keys.length} 张图示（不删文件）`,
+                    );
+                  }}
+                >
+                  <Archive />
+                  归档
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setModal("批量加入集合")}
+              >
+                <FolderPlus />
+                加入集合
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setModal("批量设置章节")}
+              >
+                <BookOpen />
+                设章节
+              </button>
+              {selectedKeys.size >= 2 && viewScope !== "archived" && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  title="按时间从旧到新将所选图示串联成一条版本演进链"
+                  onClick={() => {
+                    const keys = [...selectedKeys];
+                    exitSelectMode();
+                    void run(
+                      () =>
+                        invoke("diagram.batch", {
+                          batchOp: "linkLineage",
+                          keys,
+                        }),
+                      `已将 ${keys.length} 张图示串联为版本演进链`,
+                    );
+                  }}
+                >
+                  <History />
+                  串联版本链
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const chosen = rows.filter((r) => selectedKeys.has(r.key));
+                  if (chosen.length) setExportTarget({ batch: chosen });
+                }}
+              >
+                <Download />
+                批量导出
+              </button>
+              <button
+                type="button"
+                className="icon"
+                aria-label="关闭批量选择"
+                onClick={exitSelectMode}
+              >
+                <X />
+              </button>
+            </div>
+          )}
         </main>
+
         {current && !dockedInspector && (
           <Drawer
             key={[
@@ -865,9 +1663,11 @@ function App() {
               current.profile || "",
               current.track || "",
               current.chapter,
+              current.supersedes || "",
               current.note,
               current.diagramType,
               current.palette,
+              String(!!current.archived),
             ].join("\n")}
             row={current}
             locked={detailLocked}
@@ -879,9 +1679,13 @@ function App() {
             busy={busy}
             groups={groups}
             palettes={palettes}
+            allRows={rows}
+            backlinks={backlinksByKey.get(current.key) ?? []}
+            onSelectKey={(nextKey) => setKey(nextKey)}
           />
         )}
       </div>
+
       {exportTarget && (
         <ExportDialog
           target={exportTarget}
@@ -889,10 +1693,17 @@ function App() {
           refresh={refresh}
         />
       )}
+
       {modal && (
         <div className="shade">
           <form
-            className={modal === "新建图示" ? "create-modal" : ""}
+            className={
+              modal === "新建图示"
+                ? "create-modal"
+                : modal === "一键整理版本链"
+                  ? "cleanup-modal"
+                  : ""
+            }
             aria-label={modal}
             onKeyDown={(e) => {
               if (e.key === "Escape") setModal("");
@@ -904,14 +1715,59 @@ function App() {
               const values = Object.fromEntries(
                 new FormData(e.currentTarget),
               ) as Record<string, string>;
-              if (modal === "切换工作区")
+              if (modal === "切换工作区") {
                 void run(() => switchRoot(values.root));
-              else if (modal === "新建分组")
+              } else if (modal === "新建集合") {
                 void run(
                   () => invoke("group.create", { group: values.group }),
-                  "已创建分组",
+                  "已创建集合",
                 );
-              else {
+              } else if (modal === "批量加入集合") {
+                const targetGroup = (values.newGroup || values.existingGroup || "").trim();
+                if (!targetGroup) {
+                  setMessage("请选择或输入集合名");
+                  return;
+                }
+                const keys = [...selectedKeys];
+                exitSelectMode();
+                void run(
+                  () =>
+                    invoke("diagram.batch", {
+                      batchOp: "setGroup",
+                      keys,
+                      group: targetGroup,
+                    }),
+                  `已将 ${keys.length} 张图示加入「${targetGroup}」`,
+                );
+              } else if (modal === "批量设置章节") {
+                const keys = [...selectedKeys];
+                exitSelectMode();
+                void run(
+                  () =>
+                    invoke("diagram.batch", {
+                      batchOp: "setChapter",
+                      keys,
+                      chapter: values.chapter || "",
+                    }),
+                  `已更新 ${keys.length} 张图示的章节`,
+                );
+              } else if (modal === "一键整理版本链") {
+                const chains = suggestedLineages
+                  .filter((c) => cleanupSelected.has(c.slot))
+                  .map((c) => c.keys);
+                if (!chains.length) {
+                  setModal("");
+                  return;
+                }
+                void run(
+                  () =>
+                    invoke("diagram.batch", {
+                      batchOp: "applySuggestedLineages",
+                      chains,
+                    }),
+                  `已整理 ${chains.length} 组版本演进链，旧代已自动折叠`,
+                );
+              } else {
                 if (
                   rows.some(
                     (r) => r.key.toLowerCase() === values.key.toLowerCase(),
@@ -924,6 +1780,8 @@ function App() {
                 const chosenPalette = values.palette || active;
                 const chosenTone = (values.tone || "").trim();
                 const chosenTemplate = values.template || "";
+                const chosenChapter = (values.chapter || "").trim();
+                const chosenGroup = (values.group || "").trim();
                 const chosenDiagramType =
                   values.diagramType ||
                   profileToDiagramType[chosenProfile] ||
@@ -955,6 +1813,7 @@ function App() {
                       profile: rendered.profile || chosenProfile,
                       track: rendered.track || themeTrack,
                       tone: chosenTone || rendered.tone,
+                      chapter: chosenChapter,
                       xml: rendered.xml,
                     });
                   });
@@ -967,6 +1826,8 @@ function App() {
                   palette: chosenPalette,
                   profile: chosenProfile,
                   track: themeTrack,
+                  chapter: chosenChapter,
+                  ...(chosenGroup ? { groups: [chosenGroup] } : {}),
                   ...(chosenTone ? { tone: chosenTone } : {}),
                 });
               }
@@ -988,11 +1849,102 @@ function App() {
                 已有文件夹的绝对路径
                 <input name="root" autoFocus required defaultValue={root} />
               </label>
-            ) : modal === "新建分组" ? (
+            ) : modal === "新建集合" ? (
               <label>
-                分组名
-                <input name="group" required autoFocus />
+                集合 / 批次名称
+                <input
+                  name="group"
+                  required
+                  autoFocus
+                  placeholder="例如：v4 展厅定稿、申报书最终版"
+                />
               </label>
+            ) : modal === "批量加入集合" ? (
+              <>
+                {manualGroups.length > 0 && (
+                  <label>
+                    选择已有集合
+                    <select name="existingGroup" defaultValue={manualGroups[0]?.name}>
+                      {manualGroups.map((g) => (
+                        <option key={g.name} value={g.name}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label>
+                  或新建集合名（填写则优先新建并加入）
+                  <input
+                    name="newGroup"
+                    autoFocus
+                    placeholder="例如：v4 展厅定稿"
+                  />
+                </label>
+              </>
+            ) : modal === "批量设置章节" ? (
+              <label>
+                章节名称（留空则清除章节）
+                <input
+                  name="chapter"
+                  autoFocus
+                  placeholder="例如：二、研究目标与内容"
+                  list="diagram-chapter-datalist"
+                />
+                <datalist id="diagram-chapter-datalist">
+                  {chapterTree
+                    .filter((c) => c.id !== UNCLASSIFIED_CHAPTER)
+                    .map((c) => (
+                      <option key={c.id} value={c.label} />
+                    ))}
+                </datalist>
+              </label>
+            ) : modal === "一键整理版本链" ? (
+              <div className="cleanup-list">
+                <p>
+                  勾选要建立版本演进链的图组。每组按从旧到新串联 <code>supersedes</code>
+                  ，<strong>不删除任何源文件、不破坏旧版文稿引用</strong>，画廊将默认仅展示每组最新代：
+                </p>
+                <div className="cleanup-scroll">
+                  {suggestedLineages.map((cluster) => (
+                    <label key={cluster.slot} className="cleanup-item">
+                      <input
+                        type="checkbox"
+                        checked={cleanupSelected.has(cluster.slot)}
+                        onChange={(e) => {
+                          setCleanupSelected((prev) => {
+                            const next = new Set(prev);
+                            if (e.target.checked) next.add(cluster.slot);
+                            else next.delete(cluster.slot);
+                            return next;
+                          });
+                        }}
+                      />
+                      <div className="cleanup-chain">
+                        <strong>
+                          {cluster.label}
+                          <small>{cluster.keys.length} 代</small>
+                        </strong>
+                        <div className="cleanup-steps">
+                          {cluster.keys.map((k, idx) => (
+                            <span
+                              key={k}
+                              className={
+                                idx === cluster.keys.length - 1
+                                  ? "cleanup-step is-latest"
+                                  : "cleanup-step"
+                              }
+                            >
+                              {idx > 0 && "→ "}
+                              {k}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
             ) : (
               <>
                 <label>
@@ -1004,15 +1956,29 @@ function App() {
                     placeholder="例如 800G 智能网卡微架构"
                   />
                 </label>
-                <label>
-                  图示标识
-                  <input
-                    name="key"
-                    required
-                    defaultValue={"fig-" + Date.now().toString(36)}
-                    pattern={String.raw`[\p{L}\p{N}_\-][\p{L}\p{N}_.\-]{0,119}`}
-                  />
-                </label>
+                <div className="form-row">
+                  <label>
+                    图示标识
+                    <input
+                      name="key"
+                      required
+                      defaultValue={"fig-" + Date.now().toString(36)}
+                      pattern={String.raw`[\p{L}\p{N}_\-][\p{L}\p{N}_.\-]{0,119}`}
+                    />
+                  </label>
+                  <label>
+                    所属章节（可选）
+                    <input
+                      name="chapter"
+                      defaultValue={
+                        chapterFilter && chapterFilter !== UNCLASSIFIED_CHAPTER
+                          ? chapterFilter
+                          : ""
+                      }
+                      placeholder="例如：二、研究目标与内容"
+                    />
+                  </label>
+                </div>
                 <div className="form-row">
                   <label>
                     图类 Profile（8 类）
@@ -1040,7 +2006,7 @@ function App() {
                   </label>
                 </div>
                 <label>
-                  科研骨架模板（10 套 + 空白）
+                  科研骨架模板（13 套 + 空白）
                   <select
                     name="template"
                     value={newTemplate}
@@ -1080,12 +2046,31 @@ function App() {
               </>
             )}
             <button className="primary" type="submit">
-              {modal === "新建图示" ? "开始绘制" : "确定"}
+              {modal === "新建图示"
+                ? "开始绘制"
+                : modal === "一键整理版本链"
+                  ? `确认建立 ${cleanupSelected.size} 组版本链`
+                  : "确定"}
               <ArrowRight />
             </button>
           </form>
         </div>
       )}
+
+      <PatternLibraryModal
+        open={patternOpen}
+        onClose={() => setPatternOpen(false)}
+        onCreated={async (created) => {
+          await run(refresh, `已基于样板创建「${created.title}」`);
+          if (created.key) {
+            setKey(created.key);
+            if (created.engine === "drawio") {
+              void edit(created.key);
+            }
+          }
+        }}
+      />
+
       {(operation === "action" || message) && (
         <div className="toast" role="status">
           {busy ? (
@@ -1106,11 +2091,13 @@ function App() {
     </div>
   );
 }
+
 function InspectorApp() {
   const [version, setVersion] = useState(0);
   const [rows, setRows] = useState<Row[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [palettes, setPalettes] = useState<Palette[]>([]);
+  const [backlinks, setBacklinks] = useState<BacklinkItem[]>([]);
   const [selectedKey, setSelectedKey] = useState(() => firstInspectorSync()?.key ?? "");
   const [operation, setOperation] = useState<"refresh" | "action">();
   const [message, setMessage] = useState("");
@@ -1128,7 +2115,7 @@ function InspectorApp() {
 
   async function refresh() {
     refreshPending.current = false;
-    const [, snapshot] = await Promise.all([
+    const [, snapshot, refs] = await Promise.all([
       ready,
       invoke<{
         items: Row[];
@@ -1136,11 +2123,13 @@ function InspectorApp() {
         palettes: Palette[];
         active: string;
       }>("diagram.gallery"),
+      listBacklinks(),
     ]);
     if (refreshPending.current) return;
     setRows(snapshot.items);
     setGroups(snapshot.groups);
     setPalettes(snapshot.palettes);
+    setBacklinks(refs);
     setVersion((v) => v + 1);
   }
 
@@ -1198,6 +2187,10 @@ function InspectorApp() {
   }, []);
 
   const current = rows.find((r) => r.key === selectedKey);
+  const currentBacklinks = useMemo(
+    () => (current ? backlinks.filter((b) => b.targetKey === current.key) : []),
+    [backlinks, current],
+  );
 
   return (
     <div className="app inspector-shell">
@@ -1215,14 +2208,22 @@ function InspectorApp() {
             current.profile || "",
             current.track || "",
             current.chapter,
+            current.supersedes || "",
             current.note,
             current.diagramType,
             current.palette,
+            String(!!current.archived),
           ].join("\n")}
           row={current}
           locked={detailLocked}
           version={version}
           docked
+          allRows={rows}
+          backlinks={currentBacklinks}
+          onSelectKey={(nextKey) => {
+            setSelectedKey(nextKey);
+            sendInspectorAction({ type: "select", key: nextKey });
+          }}
           onDirtyChange={(dirty) =>
             sendInspectorAction({ type: "dirty", key: current.key, dirty })
           }
@@ -1243,13 +2244,14 @@ function InspectorApp() {
         <div className="inspector-empty">
           <Images />
           <strong>未选中图示</strong>
-          <p>单击左侧画廊中的任意图示，即可在此查看基调、门禁诊断、变体与档案。</p>
+          <p>单击左侧画廊中的任意图示，即可在此查看基调、版本演进、文稿引用、门禁诊断与档案。</p>
           {rows.length > 0 && (
             <button
               type="button"
               onClick={() => {
-                setSelectedKey(rows[0].key);
-                sendInspectorAction({ type: "select", key: rows[0].key });
+                const first = rows.find((r) => !r.archived && r.isLatest !== false) ?? rows[0];
+                setSelectedKey(first.key);
+                sendInspectorAction({ type: "select", key: first.key });
               }}
             >
               查看第一张图示

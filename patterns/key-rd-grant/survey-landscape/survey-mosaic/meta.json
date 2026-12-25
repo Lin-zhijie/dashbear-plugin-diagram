@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/survey-landscape/survey-mosaic",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "survey-landscape",
+  "categoryLabel": "国内外现状与代差",
+  "style": "survey-mosaic",
+  "styleLabel": "现状多宫格拼盘风",
+  "title": "国内外代表成果 2×3 现状拼盘（多宫格证据墙）",
+  "summary": "规整 2×3 细黑框原图/官图槽位（标出处）+ 底部红灰瓶颈收束条，10 秒确立国内外代差。",
+  "engine": "drawio",
+  "profile": "survey-mosaic",
+  "track": "proposal-clean",
+  "diagramType": "comparison",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "mosaic-evidence-wall",
+  "recommendedPrimitives": [
+    "photoSlot",
+    "imageEmbedFrame",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "重点研发「国内外研究现状及发展趋势」核心图",
+    "需要集中展示 NVIDIA/Broadcom/顶会原图证据并收束到四大共性瓶颈"
+  ],
+  "avoidWhen": [
+    "手里没有任何合法公开原图或官图素材（可先改用 solemn-blueprint 代差对照图）"
+  ],
+  "keywords": [
+    "国内外现状",
+    "拼盘",
+    "多宫格",
+    "实物证据",
+    "代差",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "严谨学术证据墙，6 枚等比细黑框按「国际商用/顶会前沿/国内现状」分区排布并标出处，底部深色收束条点出四大瓶颈。",
+    "高密度低噪音 2×3 拼盘，纯白间隙留出清晰网格呼吸感，每格仅留 1 行短题 + 出处，绝不写长段综述文字。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true,
+    "requireSourceAttribution": true,
+    "requireAspectFixed": true
+  }
+}

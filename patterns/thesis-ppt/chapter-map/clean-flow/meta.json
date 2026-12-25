@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "thesis-ppt/chapter-map/clean-flow",
+  "scene": "thesis-ppt",
+  "sceneLabel": "学位论文与答辩 PPT",
+  "category": "chapter-map",
+  "categoryLabel": "学位论文全篇脉络图",
+  "style": "clean-flow",
+  "styleLabel": "清爽流程与路线风",
+  "title": "学位论文全篇组织结构脉络图（清爽流程风）",
+  "summary": "串联绪论、核心研究章（第 3–5 章）与总结展望的清晰逻辑主线，标明章间递进支撑关系。",
+  "engine": "drawio",
+  "profile": "roadmap",
+  "track": "proposal-clean",
+  "diagramType": "pipeline",
+  "recommendedTheme": "proposal-clean",
+  "layoutArchetype": "thesis-chapter-spine",
+  "recommendedPrimitives": [
+    "stepBadge",
+    "blockArrow",
+    "domainZone",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "硕博学位论文第一章「论文组织结构图」",
+    "答辩 PPT 目录页后的全篇逻辑导图"
+  ],
+  "avoidWhen": [
+    "不要画成毫无逻辑连线的纯目录文字清单"
+  ],
+  "keywords": [
+    "章节脉络",
+    "论文结构",
+    "组织结构",
+    "学位论文",
+    "答辩"
+  ],
+  "defaultToneExamples": [
+    "干净雅致的论文导览图，左侧竖向章号脊柱配右侧清爽白底内容卡，粗实线箭头交代第 3→4→5 章逐层深化关系。",
+    "高留白学术结构图，绪论与总结采用极浅灰框弱化，中间三章核心工作用深蓝边框提亮为视觉中心。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 220,
+    "minRenderedFontPt": 11,
+    "forbidCandyColors": true
+  }
+}

@@ -11,6 +11,12 @@ import {
   within,
 } from "../core/storage.js";
 import { checkXml, normalizeProfile } from "../core/diagram-check.js";
+import {
+  assertNoLineageCycle,
+  computeLineageGraph,
+  detectSuggestedLineages,
+  profileToDiagramType,
+} from "../core/lineage.js";
 import { getPalette, palettes, TRACKS, type VisualTrack } from "../core/palettes.js";
 import { applyXmlPatch, type PatchOp } from "../core/patch.js";
 import { nextFor, protectedNext } from "./next.js";
@@ -42,7 +48,14 @@ const meta = z
     tone: z.string().optional(),
     profile: z.string().optional(),
     track: z.enum(TRACKS).optional(),
+    patternId: z.string().optional(),
+    layoutArchetype: z.string().optional(),
+    engine: z.enum(["drawio", "matplotlib"]).optional(),
     chapter: z.string().optional(),
+    series: z.string().optional(),
+    supersedes: z.string().optional(),
+    archived: z.boolean().optional(),
+    archivedAt: z.string().optional(),
     renderedFormats: z.record(z.string(), z.string()).optional(),
     variantSources: z
       .record(
@@ -87,9 +100,15 @@ type Args = {
   tone?: string;
   profile?: string;
   track?: VisualTrack;
+  patternId?: string;
+  layoutArchetype?: string;
+  engine?: "drawio" | "matplotlib";
   targetWidthMm?: number;
   strict?: boolean;
   chapter?: string;
+  series?: string;
+  supersedes?: string;
+  archived?: boolean;
   group?: string;
   palette?: string;
   query?: string;
@@ -104,6 +123,9 @@ type Args = {
   rationale?: string;
   path?: string;
   limit?: number;
+  keys?: string[];
+  batchOp?: "archive" | "unarchive" | "setGroup" | "removeGroup" | "setChapter" | "linkLineage" | "applySuggestedLineages";
+  chains?: string[][];
 };
 const cleanText = (v: string) => v.replace(/[\r\n]+/g, " ").trim();
 function buildInitialReadme(record: z.infer<typeof meta>, created = true) {
@@ -116,6 +138,8 @@ function buildInitialReadme(record: z.infer<typeof meta>, created = true) {
     `- **图类型**：${record.diagramType}`,
     ...(record.profile ? [`- **图类（Profile）**：${record.profile}`] : []),
     ...(record.track ? [`- **赛道（Track）**：${record.track}`] : []),
+    ...(record.patternId ? [`- **参考样板（Pattern）**：\`${record.patternId}\``] : []),
+    ...(record.engine ? [`- **渲染引擎（Engine）**：${record.engine}`] : []),
     `- **色板**：${record.palette}`,
     ...(record.chapter ? [`- **章节**：${cleanText(record.chapter)}`] : []),
     `- **图注 / 定位**：${record.note ? cleanText(record.note) : "待补充一句读者要看懂的核心结论。"}`,
@@ -226,9 +250,13 @@ const mutations = new Set([
   "check",
   "sync",
   "annotate",
+  "archive",
+  "unarchive",
+  "batch",
   "variant add",
   "variant promote",
   "group create",
+  "group delete",
   "group add",
   "group remove",
   "palette set",
@@ -403,7 +431,25 @@ export async function library(
           ...tip,
         });
       }
-      return result;
+      const lineageMap = computeLineageGraph(
+        result.map((r) => ({
+          key: r.key,
+          title: r.title,
+          updatedAt: r.updatedAt,
+          supersedes: r.supersedes,
+          archived: r.archived,
+        })),
+      );
+      return result.map((r) => ({
+        ...r,
+        ...(lineageMap.get(r.key) ?? {
+          supersededBy: [],
+          lineage: [r.key],
+          versionIndex: 1,
+          versionTotal: 1,
+          isLatest: true,
+        }),
+      }));
     }
     async function sync() {
       const rows = await list();
@@ -439,8 +485,15 @@ export async function library(
     if (action === "palette set") getPalette(required(input.palette));
     if (action === "group list" || action === "gallery") {
       const rows = await list();
+      const suggestedLineages =
+        action === "gallery" ? detectSuggestedLineages(rows) : undefined;
       return {
-        ...(action === "gallery" && { items: rows, active: current, palettes }),
+        ...(action === "gallery" && {
+          items: rows,
+          active: current,
+          palettes,
+          suggestedLineages,
+        }),
         groups: groups.map((g) => ({
           ...g,
           keys: rows.filter((r) => r.groups.includes(g.name)).map((r) => r.key),
@@ -451,6 +504,12 @@ export async function library(
       const name = segment(required(input.group));
       if (groups.some((g) => g.name === name)) throw Error("分组已存在");
       groups.push({ name, keys: [], diagramType: input.diagramType });
+    }
+    if (action === "group delete") {
+      const name = required(input.group);
+      const idx = groups.findIndex((g) => g.name === name);
+      if (idx < 0) throw Error("分组不存在 " + name);
+      groups.splice(idx, 1);
     }
     if (action === "object.workspace") {
       const fromPath = input.path ? keyFromWorkspacePath(input.path) : undefined;
@@ -695,15 +754,108 @@ export async function library(
     }
     if (action === "compare") return compare(await state(required(key)));
     if (!write) throw Error("不支持的操作 " + action);
-    const setGroup = (name: string, k: string, remove = false) => {
-      const g = groups.find((x) => x.name === name);
+    const setGroup = (name: string, k: string, remove = false, autoCreate = false) => {
+      let g = groups.find((x) => x.name === name);
+      if (!g && autoCreate && !remove) {
+        const safe = segment(name);
+        g = { name: safe, keys: [] };
+        groups.push(g);
+      }
       if (!g || g.diagramType) throw Error("需要已存在的普通组 " + name);
       g.keys = g.keys.filter((v) => v !== k);
       if (!remove) g.keys.push(k);
     };
+    const loadSupersedesMap = async () => {
+      const map = new Map<string, string | undefined>();
+      for (const d of await optionalDir(await file("items"))) {
+        if (d.isSymbolicLink() || !d.isDirectory()) continue;
+        const raw = await read(await item(d.name, "record.json"));
+        if (!raw) continue;
+        try {
+          const parsed = meta.parse(JSON.parse(raw));
+          map.set(parsed.key, parsed.supersedes);
+        } catch {}
+      }
+      return map;
+    };
     let receipt: Record<string, unknown> = {};
     let quality: ReturnType<typeof checkXml> | undefined;
-    if (!["group create", "sync", "palette set"].includes(action)) {
+    if (action === "batch") {
+      const op = required(input.batchOp);
+      const now = new Date().toISOString();
+      const updatedKeys: string[] = [];
+      if (op === "applySuggestedLineages") {
+        const chains = Array.isArray(input.chains) ? input.chains : [];
+        const map = await loadSupersedesMap();
+        for (const chain of chains) {
+          if (!Array.isArray(chain) || chain.length < 2) continue;
+          const safeChain = chain.map((k) => segment(k));
+          for (let i = 1; i < safeChain.length; i++) {
+            const childKey = safeChain[i]!;
+            const parentKey = safeChain[i - 1]!;
+            if (!map.has(childKey) || !map.has(parentKey)) continue;
+            assertNoLineageCycle(childKey, parentKey, map);
+            const s = await state(childKey);
+            if (!s.record) continue;
+            if (s.record.supersedes === parentKey) continue;
+            const updated = { ...s.record, supersedes: parentKey, updatedAt: now };
+            await atomic(s.rf, json(updated), s.raw);
+            map.set(childKey, parentKey);
+            updatedKeys.push(childKey);
+          }
+        }
+        receipt = { op, updatedKeys, count: updatedKeys.length };
+      } else {
+        const targetKeys = [...new Set((input.keys ?? []).map((k) => segment(k)))];
+        if (!targetKeys.length) throw Error("批量操作缺少目标图示 keys");
+        if (op === "linkLineage") {
+          if (targetKeys.length < 2) throw Error("建立版本链至少需要 2 张图示");
+          const map = await loadSupersedesMap();
+          // 按现有更新时间从旧到新排列，依次串联 supersedes
+          const states = await Promise.all(targetKeys.map((k) => state(k)));
+          const ordered = states
+            .filter((s): s is typeof s & { record: NonNullable<typeof s.record> } => !!s.record)
+            .sort((a, b) => a.record.updatedAt.localeCompare(b.record.updatedAt));
+          for (let i = 1; i < ordered.length; i++) {
+            const child = ordered[i]!;
+            const parent = ordered[i - 1]!;
+            assertNoLineageCycle(child.record.key, parent.record.key, map);
+            const updated = { ...child.record, supersedes: parent.record.key, updatedAt: now };
+            await atomic(child.rf, json(updated), child.raw);
+            map.set(child.record.key, parent.record.key);
+            updatedKeys.push(child.record.key);
+          }
+          receipt = { op, orderedKeys: ordered.map((s) => s.record.key), updatedKeys };
+        } else {
+          for (const k of targetKeys) {
+            const s = await state(k);
+            if (!s.record) continue;
+            if (op === "archive") {
+              const updated = { ...s.record, archived: true, archivedAt: now, updatedAt: now };
+              await atomic(s.rf, json(updated), s.raw);
+              updatedKeys.push(k);
+            } else if (op === "unarchive") {
+              const { archived: _a, archivedAt: _at, ...rest } = s.record;
+              await atomic(s.rf, json({ ...rest, updatedAt: now }), s.raw);
+              updatedKeys.push(k);
+            } else if (op === "setGroup") {
+              setGroup(required(input.group), k, false, true);
+              updatedKeys.push(k);
+            } else if (op === "removeGroup") {
+              setGroup(required(input.group), k, true, false);
+              updatedKeys.push(k);
+            } else if (op === "setChapter") {
+              const updated = { ...s.record, chapter: input.chapter ?? "", updatedAt: now };
+              await atomic(s.rf, json(updated), s.raw);
+              updatedKeys.push(k);
+            } else {
+              throw Error("不支持的批量操作 " + op);
+            }
+          }
+          receipt = { op, updatedKeys };
+        }
+      }
+    } else if (!["group create", "group delete", "sync", "palette set"].includes(action)) {
       const s = await state(required(key));
       const creating = ["create", "add", "import", "new"].includes(action);
       if (action === "new" && s.record) throw Error("图示标识已存在");
@@ -711,12 +863,49 @@ export async function library(
       if (input.expect !== undefined && input.expect !== s.actual)
         throw Error("源图已变化，请重新加载");
       if (action === "group add" || action === "group remove")
-        setGroup(required(input.group), key, action === "group remove");
-      else if (action === "annotate") {
+        setGroup(required(input.group), key, action === "group remove", action === "group add");
+      else if (action === "archive" || action === "unarchive") {
+        const now = new Date().toISOString();
+        const { archived: _a, archivedAt: _at, ...rest } = s.record!;
+        const updated =
+          action === "archive"
+            ? { ...rest, archived: true, archivedAt: now, updatedAt: now }
+            : { ...rest, updatedAt: now };
+        await atomic(s.rf, json(updated), s.raw);
+        const readmeFile = await item(key, "README.md");
+        const existingReadme = await read(readmeFile);
+        if (existingReadme !== null) {
+          const entry = `${now.slice(0, 10)} ${action === "archive" ? "归档移出主画廊" : "从归档恢复至主画廊"}`;
+          await atomic(readmeFile, appendEvolutionEntry(existingReadme, entry), existingReadme);
+        }
+        receipt = { key, archived: action === "archive", record: updated };
+      } else if (action === "annotate") {
         const normalizedProfile =
           input.profile !== undefined ? normalizeProfile(input.profile) : undefined;
+        let nextSupersedes = s.record!.supersedes;
+        if (input.supersedes !== undefined) {
+          const cleanSup = input.supersedes.trim();
+          if (!cleanSup) {
+            nextSupersedes = undefined;
+          } else {
+            const supKey = segment(cleanSup);
+            const map = await loadSupersedesMap();
+            if (!map.has(supKey)) throw Error("前置版本图示不存在 " + supKey);
+            assertNoLineageCycle(key, supKey, map);
+            nextSupersedes = supKey;
+          }
+        }
+        const resolvedDiagramType =
+          input.diagramType !== undefined
+            ? input.diagramType
+            : normalizedProfile && s.record!.diagramType === "other"
+              ? profileToDiagramType(normalizedProfile)
+              : s.record!.diagramType;
+        const { supersedes: _oldSup, archived: _oldArch, archivedAt: _oldArchAt, ...baseRecord } = s.record!;
+        const now = new Date().toISOString();
+        const nextArchived = input.archived !== undefined ? input.archived : s.record!.archived;
         const updated = {
-          ...s.record!,
+          ...baseRecord,
           ...Object.fromEntries(
             Object.entries(input).filter(
               ([k, v]) =>
@@ -725,17 +914,23 @@ export async function library(
                   "note",
                   "tone",
                   "track",
+                  "patternId",
+                  "layoutArchetype",
                   "chapter",
-                  "diagramType",
+                  "series",
                   "palette",
                 ].includes(k) && v !== undefined,
             ),
           ),
+          diagramType: resolvedDiagramType,
           ...(normalizedProfile !== undefined ? { profile: normalizedProfile } : {}),
-          updatedAt: new Date().toISOString(),
+          ...(nextSupersedes !== undefined ? { supersedes: nextSupersedes } : {}),
+          ...(nextArchived ? { archived: true, archivedAt: s.record!.archivedAt ?? now } : {}),
+          updatedAt: now,
         };
         getPalette(updated.palette);
         await atomic(s.rf, json(updated), s.raw);
+        if (input.group) setGroup(input.group, key, false, true);
       } else if (action === "patch") {
         if (!s.record || s.xml === null || s.actual === null)
           throw Error("图示不存在 " + key);
@@ -906,11 +1101,30 @@ export async function library(
         }
         const now = new Date().toISOString(),
           history = s.record?.history.slice() ?? [];
+        let resolvedSupersedes = s.record?.supersedes;
+        if (input.supersedes !== undefined) {
+          const cleanSup = input.supersedes.trim();
+          if (!cleanSup) {
+            resolvedSupersedes = undefined;
+          } else {
+            const supKey = segment(cleanSup);
+            const map = await loadSupersedesMap();
+            if (!map.has(supKey)) throw Error("前置版本图示不存在 " + supKey);
+            assertNoLineageCycle(key, supKey, map);
+            resolvedSupersedes = supKey;
+          }
+        }
+        const resolvedDiagramType =
+          input.diagramType && input.diagramType !== "other"
+            ? input.diagramType
+            : resolvedProfile
+              ? profileToDiagramType(resolvedProfile)
+              : input.diagramType ?? s.record?.diagramType ?? "other";
         const record = meta.parse({
           ...(s.record ?? {}),
           key,
           title: input.title ?? s.record?.title ?? key,
-          diagramType: input.diagramType ?? s.record?.diagramType ?? "other",
+          diagramType: resolvedDiagramType,
           note: input.note ?? s.record?.note ?? "",
           ...(input.tone !== undefined
             ? { tone: input.tone }
@@ -919,6 +1133,27 @@ export async function library(
               : {}),
           ...(resolvedProfile !== undefined ? { profile: resolvedProfile } : {}),
           ...(resolvedTrack !== undefined ? { track: resolvedTrack } : {}),
+          ...(input.patternId !== undefined
+            ? { patternId: input.patternId }
+            : s.record?.patternId !== undefined
+              ? { patternId: s.record.patternId }
+              : {}),
+          ...(input.layoutArchetype !== undefined
+            ? { layoutArchetype: input.layoutArchetype }
+            : s.record?.layoutArchetype !== undefined
+              ? { layoutArchetype: s.record.layoutArchetype }
+              : {}),
+          ...(input.engine !== undefined
+            ? { engine: input.engine }
+            : s.record?.engine !== undefined
+              ? { engine: s.record.engine }
+              : {}),
+          ...(input.series !== undefined
+            ? { series: input.series }
+            : s.record?.series !== undefined
+              ? { series: s.record.series }
+              : {}),
+          ...(resolvedSupersedes !== undefined ? { supersedes: resolvedSupersedes } : {}),
           chapter: input.chapter ?? s.record?.chapter ?? "",
           palette: getPalette(resolvedPalette).id,
           editedBy: human ? "human" : "ai",
@@ -926,7 +1161,7 @@ export async function library(
           updatedAt: now,
           history,
         });
-        if (input.group) setGroup(input.group, key);
+        if (input.group) setGroup(input.group, key, false, true);
         await fs.mkdir(await item(key, "variants"), { recursive: true });
         await fs.mkdir(await item(key, "exports"), { recursive: true });
         if (s.xml !== null && (input.force || human)) {
@@ -962,7 +1197,12 @@ export async function library(
         };
       }
     }
-    if (groupRaw === null || action.startsWith("group ") || input.group)
+    if (
+      groupRaw === null ||
+      action.startsWith("group ") ||
+      input.group ||
+      (action === "batch" && (input.batchOp === "setGroup" || input.batchOp === "removeGroup"))
+    )
       await atomic(groupFile, json(groups), groupRaw);
     if (paletteRaw === null || action === "palette set")
       await atomic(

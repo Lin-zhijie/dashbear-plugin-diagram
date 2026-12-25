@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/core-tech-design/journal-layered",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "core-tech-design",
+  "categoryLabel": "关键技术与微架构方案",
+  "style": "journal-layered",
+  "styleLabel": "顶刊克制分层色风",
+  "title": "硬核芯片/系统分层微架构方案（顶刊分层色）",
+  "summary": "面向硬件芯片、高速互连、底层内核等关键技术点，以功能域守恒色清晰展示内部结构。",
+  "engine": "drawio",
+  "profile": "microarch",
+  "track": "journal-mechanism",
+  "diagramType": "architecture",
+  "recommendedTheme": "paper-arch",
+  "layoutArchetype": "domain-microarch",
+  "recommendedPrimitives": [
+    "systemBus",
+    "microGrid",
+    "muxTrapezoid",
+    "ringBuffer"
+  ],
+  "whenToUse": [
+    "申报书硬件/芯片/协议卸载卡核心架构设计图",
+    "需要用专业硬件原语展现团队工程功底"
+  ],
+  "avoidWhen": [
+    "纯管理/组织/商业模式说明"
+  ],
+  "keywords": [
+    "微架构",
+    "芯片方案",
+    "硬件设计",
+    "关键技术",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "顶刊级硬核工程微架构，中央宽灰总线连接四类功能域浅色块，字号放大至 14px 兼顾评审打印可读性与专业深度。",
+    "精密硬件框图美学，以真实阵列网格与环形队列呈现吞吐瓶颈突破，杜绝空泛的软件圆角框。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true
+  }
+}

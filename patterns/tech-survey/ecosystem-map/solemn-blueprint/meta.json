@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "tech-survey/ecosystem-map/solemn-blueprint",
+  "scene": "tech-survey",
+  "sceneLabel": "综述 / 白皮书 / 架构文档",
+  "category": "ecosystem-map",
+  "categoryLabel": "生态栈与基准总览",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "全栈软硬件生态全景图（严肃工程风）",
+  "summary": "从底层芯片/互连到系统软件、框架与行业应用的完整产业生态分层图，清晰标示开源/闭源边界。",
+  "engine": "drawio",
+  "profile": "architecture",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "ecosystem-stack",
+  "recommendedPrimitives": [
+    "domainZone",
+    "verticalSpineBanner",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "行业白皮书「产业生态全景图」、架构文档「技术栈总览」",
+    "呈现上下游厂商/开源项目定位与缺口"
+  ],
+  "avoidWhen": [
+    "单一论文核心算法细节"
+  ],
+  "keywords": [
+    "生态栈",
+    "产业全景",
+    "白皮书",
+    "架构文档",
+    "分层"
+  ],
+  "defaultToneExamples": [
+    "权威白皮书全栈生态蓝图，五层冷灰与深藏青横条清晰界定芯片至应用各环节，虚线框出当前国产/开源薄弱环节。",
+    "规整建筑层级视图，左侧标层名、中央分列代表产品/开源协议徽章，右侧纵栏标定标准组织与基准评测。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 170,
+    "minRenderedFontPt": 7,
+    "forbidCandyColors": true
+  }
+}

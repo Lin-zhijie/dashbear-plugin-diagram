@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "tech-survey/taxonomy-tree/journal-layered",
+  "scene": "tech-survey",
+  "sceneLabel": "综述 / 白皮书 / 架构文档",
+  "category": "taxonomy-tree",
+  "categoryLabel": "领域分类谱系树",
+  "style": "journal-layered",
+  "styleLabel": "顶刊克制分层色风",
+  "title": "多维特征分类矩阵谱系（顶刊分层色）",
+  "summary": "按技术维度分色编码的层级分类图，便于读者跨流派横向比较共同技术底座。",
+  "engine": "drawio",
+  "profile": "architecture",
+  "track": "journal-mechanism",
+  "diagramType": "architecture",
+  "recommendedTheme": "paper-arch",
+  "layoutArchetype": "colored-taxonomy-matrix",
+  "recommendedPrimitives": [
+    "domainZone",
+    "floatingTag",
+    "ratioBar"
+  ],
+  "whenToUse": [
+    "分类存在交叉维度（如软件机制 × 硬件卸载维度）",
+    "期刊综述希望用克制色彩区分 3–4 大技术阵营"
+  ],
+  "avoidWhen": [
+    "单维纯树状层级（用 clean-flow 更简洁）"
+  ],
+  "keywords": [
+    "分类矩阵",
+    "综述",
+    "顶刊",
+    "技术流派",
+    "多维"
+  ],
+  "defaultToneExamples": [
+    "顶刊多维谱系图，蓝/青/琥珀/灰四色清晰标识四大流派，横向维度槽对齐便于读者跨流派直视优劣差异。",
+    "低饱和克制矩阵布局，外框统一细灰线，仅以顶部细色条标识流派归属，保证整体素雅耐看。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 170,
+    "minRenderedFontPt": 7,
+    "forbidCandyColors": true
+  }
+}

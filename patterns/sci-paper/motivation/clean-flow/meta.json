@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/motivation/clean-flow",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "motivation",
+  "categoryLabel": "背景与动机图",
+  "style": "clean-flow",
+  "styleLabel": "清爽流程与路线风",
+  "title": "SCI 问题驱动演进动机图（清爽流程风）",
+  "summary": "三段式因果演进（趋势变化 → 暴露瓶颈 → 本文破局），适合跨学科读者速懂。",
+  "engine": "drawio",
+  "profile": "flowchart",
+  "track": "proposal-clean",
+  "diagramType": "pipeline",
+  "recommendedTheme": "flow-minimal",
+  "layoutArchetype": "linear-stage-flow",
+  "recommendedPrimitives": [
+    "blockArrow",
+    "stepBadge",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "背景需要按因果链递进（场景扩张 → 旧范式崩溃 → 新范式提出）",
+    "面向非细分小同行审稿人"
+  ],
+  "avoidWhen": [
+    "前后方案同构、只需局部差量对比时"
+  ],
+  "keywords": [
+    "问题驱动",
+    "因果",
+    "演进",
+    "动机",
+    "流程",
+    "SCI"
+  ],
+  "defaultToneExamples": [
+    "清爽白底三段递进，粗空心箭头驱动视线从左侧负载激增滑向右侧新架构闭环，留白超过 45%。",
+    "极简黑线因果流，用序号圆标串联三个逻辑拐点，底部一条收束线交代本文核心洞察。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

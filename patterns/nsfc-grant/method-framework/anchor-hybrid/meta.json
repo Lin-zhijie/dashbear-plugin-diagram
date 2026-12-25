@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "nsfc-grant/method-framework/anchor-hybrid",
+  "scene": "nsfc-grant",
+  "sceneLabel": "国自然 / 基金申请书",
+  "category": "method-framework",
+  "categoryLabel": "核心方法框架图",
+  "style": "anchor-hybrid",
+  "styleLabel": "图中有图锚点风",
+  "title": "理论方法与微缩实证锚点图（图中有图风）",
+  "summary": "方法框架中直接嵌入关键机制示意图或预实验特征切片，直观论证方案可行性。",
+  "engine": "drawio",
+  "profile": "mechanism",
+  "track": "proposal-clean",
+  "diagramType": "mechanism",
+  "recommendedTheme": "proposal-clean",
+  "layoutArchetype": "method-with-micro-visual",
+  "recommendedPrimitives": [
+    "domainZone",
+    "photoSlot",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "方法涉及直观几何形态、特征图、网络拓扑或器件物理现象",
+    "用微缩视觉锚点增强可行性说服力"
+  ],
+  "avoidWhen": [
+    "纯符号推导无直观视觉载体"
+  ],
+  "keywords": [
+    "图中有图",
+    "方法",
+    "可行性",
+    "锚点",
+    "国自然"
+  ],
+  "defaultToneExamples": [
+    "图中有图基金方案图，外层清爽黑线框勾勒三步求解流程，关键步骤内嵌 90px 微缩特征/物理示意锚点，一眼见真章。",
+    "理性框架配直观微缩视觉，文字极简短词，让视觉锚点替长段可行性文字说话。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 7.5,
+    "forbidCandyColors": true
+  }
+}

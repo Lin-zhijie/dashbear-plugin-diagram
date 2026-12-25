@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/pipeline-timeline/journal-layered",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "pipeline-timeline",
+  "categoryLabel": "流水甘特与时序图",
+  "style": "journal-layered",
+  "styleLabel": "顶刊克制分层色风",
+  "title": "多核异步重叠流水甘特图（顶刊分层色）",
+  "summary": "真实时间轴刻度 + 多通道泳道并排对比（串行阻塞 vs 异步掩盖），直观呈现气泡消除。",
+  "engine": "drawio",
+  "profile": "timeline",
+  "track": "journal-mechanism",
+  "diagramType": "hardware-timeline",
+  "recommendedTheme": "paper-arch",
+  "layoutArchetype": "swimlane-timeline",
+  "recommendedPrimitives": [
+    "driverBand",
+    "ratioBar",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "GPU/AI 编译器、通信计算重叠、FlashAttention/流水调度论文",
+    "对比基线等待空泡与本文重叠加速"
+  ],
+  "avoidWhen": [
+    "不存在时间先后或并发重叠关系的静态模块图"
+  ],
+  "keywords": [
+    "时序",
+    "甘特",
+    "重叠",
+    "流水",
+    "气泡",
+    "GPU",
+    "异步"
+  ],
+  "defaultToneExamples": [
+    "顶会性能解剖时序图，上下对照泳道在统一时间标尺下展开，蓝/青/琥珀区分计算、通信与访存阶段，直观露出加速节余。",
+    "精密周期级泳道排布，严格左对齐零时刻基线，用斜纹或淡灰显式标出基线气泡与本文消除区域。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

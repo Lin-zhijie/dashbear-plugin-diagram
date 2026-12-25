@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/overall-panorama/exhibition-real",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "overall-panorama",
+  "categoryLabel": "总体架构与示范全景",
+  "style": "exhibition-real",
+  "styleLabel": "展厅实物 / 3D 混排风",
+  "title": "重点研发四层展厅实景全景总图（镇馆之宝）",
+  "summary": "左竖脊总题 + 四层宏观意象（重大应用→系统平台→核心装备→基础器件）+ 右特征护航栏。",
+  "engine": "drawio",
+  "profile": "exhibition-board",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "exhibition-four-tier",
+  "recommendedPrimitives": [
+    "verticalSpineBanner",
+    "photoSlot",
+    "imageEmbedFrame",
+    "semanticFeatureRail"
+  ],
+  "whenToUse": [
+    "重点研发/重大专项「总体架构图 / 总体思路与示范全景图」（全书第一核心大图）",
+    "需要同时展示“顶天（国家重大应用）+ 立地（核心硬装备）”的宏大叙事"
+  ],
+  "avoidWhen": [
+    "局部微架构或纯协议状态机（切勿滥用展厅风）"
+  ],
+  "keywords": [
+    "总体架构",
+    "全景",
+    "展厅",
+    "四层",
+    "示范应用",
+    "镇馆之宝",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "国家级科技成果展厅混排风，左竖深藏青脊柱统领全图，中区四层实景/概念图由应用向下贯通至芯片，右侧特征护航栏提炼核心指标。",
+    "宏大克制工程全景，白底浅灰隔层承载四大层级，3D 概念图显式标注「概念示意」，自有实拍区留标准 photo-slot。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true,
+    "requireSourceAttribution": true,
+    "requireAspectFixed": true
+  }
+}

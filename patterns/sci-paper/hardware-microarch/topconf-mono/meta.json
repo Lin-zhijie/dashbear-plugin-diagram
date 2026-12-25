@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/hardware-microarch/topconf-mono",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "hardware-microarch",
+  "categoryLabel": "硬件与芯片微架构",
+  "style": "topconf-mono",
+  "styleLabel": "顶会极简黑白点睛风",
+  "title": "硬件关键数据通路剖面图（顶会黑白点睛）",
+  "summary": "精炼黑白硬件流水线，高光标注本文新增算子、旁路缓存或压缩单元。",
+  "engine": "drawio",
+  "profile": "microarch",
+  "track": "paper-arch",
+  "diagramType": "architecture",
+  "recommendedTheme": "topconf-mono-accent",
+  "layoutArchetype": "pipeline-datapath",
+  "recommendedPrimitives": [
+    "systemBus",
+    "muxTrapezoid",
+    "slotQueue",
+    "stepBadge"
+  ],
+  "whenToUse": [
+    "单栏或半宽展示局部硬件创新模块",
+    "强调硬件开销低、仅在原有流水线插入 1–2 个轻模块"
+  ],
+  "avoidWhen": [
+    "全芯片 SoC 顶层框图（建议用 journal-layered 四色分域）"
+  ],
+  "keywords": [
+    "硬件通路",
+    "流水线",
+    "黑白",
+    "MUX",
+    "微架构"
+  ],
+  "defaultToneExamples": [
+    "单色工业图纸风格，既有流水线级以浅灰细框淡出，本文新增的重排序队列与旁路 MUX 用深蓝实框加粗锁定。",
+    "极简黑白寄存器传输级视图，严正水平流向配位宽标注，让审稿人一眼看清新增电路的插入位置。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

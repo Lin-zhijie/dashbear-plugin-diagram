@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "thesis-ppt/chapter-map/solemn-blueprint",
+  "scene": "thesis-ppt",
+  "sceneLabel": "学位论文与答辩 PPT",
+  "category": "chapter-map",
+  "categoryLabel": "学位论文全篇脉络图",
+  "style": "solemn-blueprint",
+  "styleLabel": "严肃工程蓝图风",
+  "title": "博士学位论文体系化架构脉络（严肃工程风）",
+  "summary": "面向体系庞大、软硬跨层的博士学位论文，以严肃工程蓝图清晰映射“科学问题↔论文各章↔系统层次”。",
+  "engine": "drawio",
+  "profile": "architecture",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "thesis-layered-map",
+  "recommendedPrimitives": [
+    "domainZone",
+    "verticalSpineBanner",
+    "floatingTag",
+    "blockArrow"
+  ],
+  "whenToUse": [
+    "博士学位论文多层级系统工作组织图",
+    "需要呈现各章分别落在系统栈的哪一层"
+  ],
+  "avoidWhen": [
+    "章节之间仅为简单时间顺序时"
+  ],
+  "keywords": [
+    "博士论文",
+    "体系映射",
+    "蓝图",
+    "章节结构"
+  ],
+  "defaultToneExamples": [
+    "严谨博士论文体系蓝图，左侧标注各章编号，右侧一一对应至硬件层、协议层与调度层，深藏青色阶体现系统纵深。",
+    "锐角灰蓝层次图，清晰呈现“自底向上支撑、自顶向下牵引”的整篇论文方法论闭环。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 220,
+    "minRenderedFontPt": 11,
+    "forbidCandyColors": true
+  }
+}

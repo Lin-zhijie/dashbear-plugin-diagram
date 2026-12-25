@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "nsfc-grant/method-framework/journal-layered",
+  "scene": "nsfc-grant",
+  "sceneLabel": "国自然 / 基金申请书",
+  "category": "method-framework",
+  "categoryLabel": "核心方法框架图",
+  "style": "journal-layered",
+  "styleLabel": "顶刊克制分层色风",
+  "title": "递进式核心研究方法框架图（顶刊分层色）",
+  "summary": "用于国自然「研究内容一/二/三」各自的具体方案配图，以低饱和功能域色彩讲透方法创新。",
+  "engine": "drawio",
+  "profile": "architecture",
+  "track": "journal-mechanism",
+  "diagramType": "architecture",
+  "recommendedTheme": "paper-arch",
+  "layoutArchetype": "method-module-framework",
+  "recommendedPrimitives": [
+    "domainZone",
+    "stepBadge",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "基金正文分研究内容的方法原理配图",
+    "展示清晰的数据输入、核心求解算子与输出表征"
+  ],
+  "avoidWhen": [
+    "宏观总技术路线图"
+  ],
+  "keywords": [
+    "研究方案",
+    "方法框架",
+    "研究内容",
+    "国自然",
+    "分层色"
+  ],
+  "defaultToneExamples": [
+    "兼具学术精致与基金清晰度的方法框架，冷蓝/青绿/浅灰三色区分特征提取、创新求解与反馈优化，聚焦中段核心机理。",
+    "层次分明的研究内容配图，编号圆标 ①–④ 串起算法推进顺序，让非极细分小同行也能迅速看懂创新所在。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 7.5,
+    "forbidCandyColors": true
+  }
+}

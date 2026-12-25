@@ -231,6 +231,29 @@ export function openFile(relativePath: string) {
   if (!embedded) return Promise.resolve();
   return request("host.openFile", { relativePath });
 }
+export function openPluginLink(
+  uri: string,
+  returnTo?: { label: string; uri: string },
+) {
+  if (!embedded) return Promise.resolve();
+  return request("host.openPluginLink", {
+    uri,
+    ...(returnTo ? { returnTo } : {}),
+  });
+}
+export async function listBacklinks(): Promise<BacklinkItem[]> {
+  if (!embedded) return [];
+  await ready;
+  try {
+    const res = await request<{ items?: BacklinkItem[] }>(
+      "host.listPluginBacklinks",
+      { targetPluginId: "diagram", targetKind: "diagram" },
+    );
+    return Array.isArray(res?.items) ? res.items : [];
+  } catch {
+    return [];
+  }
+}
 export async function switchRoot(dir: string) {
   await api("/api/workspace", { workspaceRoot: dir });
   location.reload();
@@ -406,6 +429,27 @@ export type VisualReviewResponse = {
   latest?: VisualReviewEntry;
   rounds?: VisualReviewEntry[];
 };
+export type BacklinkItem = {
+  sourcePluginId: string;
+  sourcePluginName?: string;
+  sourceKind: string;
+  sourceKey: string;
+  sourceTitle: string;
+  sourceUri: string;
+  targetPluginId: string;
+  targetKind: string;
+  targetKey: string;
+  targetUri: string;
+  role?: string;
+  label?: string;
+  updatedAt?: string;
+};
+export type SuggestedLineage = {
+  slot: string;
+  label: string;
+  keys: string[];
+  titles: string[];
+};
 export type Row = {
   key: string;
   title: string;
@@ -414,6 +458,19 @@ export type Row = {
   profile?: string;
   track?: string;
   chapter: string;
+  series?: string;
+  supersedes?: string;
+  archived?: boolean;
+  archivedAt?: string;
+  supersededBy?: string[];
+  lineage?: string[];
+  versionIndex?: number;
+  versionTotal?: number;
+  isLatest?: boolean;
+  variantSources?: Record<
+    string,
+    { baseSha256?: string; variantSha256: string; rationale?: string }
+  >;
   updatedAt: string;
   diagramType: string;
   palette: string;
@@ -448,4 +505,77 @@ export type ArtifactWorkspace = {
   linkedRunIds: string[];
   recentSummary: string;
   updatedAt: string;
+};
+export type PatternConstraints = {
+  targetWidthMm?: number;
+  minRenderedFontPt?: number;
+  nodeWarn?: number;
+  nodeFail?: number;
+  totalWarn?: number;
+  totalFail?: number;
+  fillWarn?: number;
+  fillFail?: number;
+  maxNesting?: number;
+  requirePrimaryFlow?: boolean;
+  exemptCardWall?: boolean;
+  requirePhotoSlots?: boolean;
+  requireSourceAttribution?: boolean;
+  requireAspectFixed?: boolean;
+  forbidCandyColors?: boolean;
+  allowedPaletteFamilies?: string[];
+};
+export type PatternSummary = {
+  id: string;
+  scene: string;
+  sceneLabel: string;
+  category: string;
+  categoryLabel: string;
+  style: string;
+  styleLabel: string;
+  title: string;
+  summary: string;
+  engine: "drawio" | "matplotlib";
+  profile: string;
+  track: string;
+  diagramType: string;
+  recommendedTheme: string;
+  layoutArchetype: string;
+  recommendedPrimitives: string[];
+  whenToUse: string[];
+  avoidWhen: string[];
+  keywords: string[];
+  defaultToneExamples: string[];
+  templateFile: string;
+  previewDataUri?: string;
+  source: "builtin" | "user" | "workspace";
+  constraints: PatternConstraints;
+};
+export type PatternDetail = PatternSummary & {
+  prompt: string;
+  template?: string;
+  previewSvg?: string;
+  creativeReminder: string;
+};
+export type PatternSceneMeta = {
+  id: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+  count: number;
+};
+export type PatternStyleMeta = {
+  id: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+  count: number;
+};
+export type PatternListResponse = {
+  total: number;
+  catalogTotal: number;
+  scenes: PatternSceneMeta[];
+  styles: PatternStyleMeta[];
+  categories: Array<{ scene: string; category: string; label: string; styles: string[] }>;
+  patterns: PatternSummary[];
+  creativeReminder: string;
 };

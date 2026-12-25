@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "nsfc-grant/preliminary-proof/survey-mosaic",
+  "scene": "nsfc-grant",
+  "sceneLabel": "国自然 / 基金申请书",
+  "category": "preliminary-proof",
+  "categoryLabel": "前期基础与预实验墙",
+  "style": "survey-mosaic",
+  "styleLabel": "现状多宫格拼盘风",
+  "title": "前期代表成果与预实验证据墙（多宫格拼盘风）",
+  "summary": "规整拼排团队已发表代表性论文主图与前期原型照片，底部标注论文出处与性能实测亮点。",
+  "engine": "drawio",
+  "profile": "survey-mosaic",
+  "track": "proposal-clean",
+  "diagramType": "comparison",
+  "recommendedTheme": "proposal-solemn",
+  "layoutArchetype": "preliminary-mosaic",
+  "recommendedPrimitives": [
+    "photoSlot",
+    "imageEmbedFrame",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "国自然「工作基础」展示团队前期积累、已发表成果与自有原型系统",
+    "3 秒建立“团队完全干得成”的信任感"
+  ],
+  "avoidWhen": [
+    "仅有 1 组预实验数值曲线（请用 pub-chart）"
+  ],
+  "keywords": [
+    "研究基础",
+    "前期工作",
+    "预实验",
+    "证据墙",
+    "国自然"
+  ],
+  "defaultToneExamples": [
+    "扎实可信的前期成果证据墙，4–6 格规整原图/原型槽各附发表期刊与核心指标，底部收束条直连本项目切入基础。",
+    "克制学术展板布局，高对比网格衬托真实论文图表与实验样机，零花哨装饰彰显硬实力。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 7.5,
+    "forbidCandyColors": true,
+    "requireSourceAttribution": true,
+    "requireAspectFixed": true
+  }
+}

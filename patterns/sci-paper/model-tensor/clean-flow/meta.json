@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/model-tensor/clean-flow",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "model-tensor",
+  "categoryLabel": "模型与张量流图",
+  "style": "clean-flow",
+  "styleLabel": "清爽流程与路线风",
+  "title": "轻量级模型数据流图（清爽流程风）",
+  "summary": "白底细框配合残差汇合点与简洁特征条，适合单栏展示紧凑算法框架。",
+  "engine": "drawio",
+  "profile": "model",
+  "track": "proposal-clean",
+  "diagramType": "pipeline",
+  "recommendedTheme": "flow-minimal",
+  "layoutArchetype": "compact-tensor-flow",
+  "recommendedPrimitives": [
+    "blockArrow",
+    "stepBadge",
+    "ratioBar"
+  ],
+  "whenToUse": [
+    "论文空间紧张、需放在单栏（89mm）的方法示意图",
+    "端到端训练/推理两阶段轻量管线"
+  ],
+  "avoidWhen": [
+    "多分支超大型多模态骨干网络"
+  ],
+  "keywords": [
+    "单栏",
+    "模型流",
+    "轻量化",
+    "训练管线",
+    "AI"
+  ],
+  "defaultToneExamples": [
+    "紧凑清朗单栏张量流，纯白算子框配细灰特征条，仅用一种深蓝色填充锁定本文可学习适配器模块。",
+    "高留白数学管线，清晰分离冻结主干（浅灰虚框）与可训练分支（深蓝实框），3 秒看清参数更新范围。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

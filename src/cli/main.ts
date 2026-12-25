@@ -17,6 +17,11 @@ import {
 } from "../core/primitives.js";
 import { listTemplates, renderTemplate } from "../core/templates.js";
 import {
+  initPatternForWorkspace,
+  listPatternsForWorkspace,
+  showPatternForWorkspace,
+} from "../application/pattern-service.js";
+import {
   compileDiagramIr,
   type CompilerEngineName,
 } from "../core/layout/index.js";
@@ -185,6 +190,45 @@ async function main(argv: string[]) {
     });
   if (command === "render") return render(root, flags);
 
+  if (command === "pattern list") {
+    return listPatternsForWorkspace(root, {
+      scene: flags.scene as string | undefined,
+      category: flags.category as string | undefined,
+      style: flags.style as string | undefined,
+      engine: flags.engine as "drawio" | "matplotlib" | undefined,
+      profile: flags.profile as string | undefined,
+    });
+  }
+  if (command === "pattern search") {
+    return listPatternsForWorkspace(root, {
+      query: String(flags.query),
+      scene: flags.scene as string | undefined,
+      style: flags.style as string | undefined,
+      engine: flags.engine as "drawio" | "matplotlib" | undefined,
+    });
+  }
+  if (command === "pattern show") {
+    return showPatternForWorkspace(
+      root,
+      String(flags.id),
+      flags.includeTemplate === true,
+    );
+  }
+  if (command === "pattern init") {
+    return initPatternForWorkspace(root, {
+      id: String(flags.id),
+      key: flags.key as string | undefined,
+      title: flags.title as string | undefined,
+      tone: flags.tone as string | undefined,
+      theme: flags.theme as string | undefined,
+      profile: flags.profile as string | undefined,
+      track: flags.track as VisualTrack | undefined,
+      chapter: flags.chapter as string | undefined,
+      group: flags.group as string | undefined,
+      supersedes: flags.supersedes as string | undefined,
+      out: flags.out as string | undefined,
+    });
+  }
   if (command === "template list") {
     const all = listTemplates();
     const filterProfile =
@@ -224,6 +268,9 @@ async function main(argv: string[]) {
         tone: rendered.tone,
         profile: rendered.profile,
         track: (flags.track as VisualTrack | undefined) ?? rendered.track,
+        ...(typeof flags.chapter === "string" ? { chapter: flags.chapter } : {}),
+        ...(typeof flags.group === "string" ? { group: flags.group } : {}),
+        ...(typeof flags.supersedes === "string" ? { supersedes: flags.supersedes } : {}),
       });
       return {
         template: rendered.template,

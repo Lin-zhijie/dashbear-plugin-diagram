@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/schedule-governance/clean-flow",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "schedule-governance",
+  "categoryLabel": "进度 TRL 与组织风控",
+  "style": "clean-flow",
+  "styleLabel": "清爽流程与路线风",
+  "title": "项目组织治理与风险防控图（清爽流程风）",
+  "summary": "决策层—咨询层—执行层三层组织架构配风险预警反馈环，简洁明了无官僚堆砌。",
+  "engine": "drawio",
+  "profile": "architecture",
+  "track": "proposal-clean",
+  "diagramType": "architecture",
+  "recommendedTheme": "proposal-clean",
+  "layoutArchetype": "governance-tree",
+  "recommendedPrimitives": [
+    "domainZone",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "重点研发「组织实施机制与保障措施」「质量与风险管控架构」",
+    "需要快速交代牵头单位、专家组与各课题协同治理"
+  ],
+  "avoidWhen": [
+    "时间维度排期（请用 solemn-blueprint 甘特图）"
+  ],
+  "keywords": [
+    "组织管理",
+    "治理架构",
+    "风险防控",
+    "保障机制",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "清朗现代项目管理图，三层锐角白底框清晰界定牵头总体组、咨询专家委与五大课题执行层，侧边细线构成质量闭环。",
+    "极简治理架构，低饱和冷灰蓝区分行政协调与技术把关双线，字号宽裕不显拥挤。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true
+  }
+}

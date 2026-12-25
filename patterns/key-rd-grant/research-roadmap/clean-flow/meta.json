@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "key-rd-grant/research-roadmap/clean-flow",
+  "scene": "key-rd-grant",
+  "sceneLabel": "重点研发 / 重大专项申报",
+  "category": "research-roadmap",
+  "categoryLabel": "研究思路与技术路线",
+  "style": "clean-flow",
+  "styleLabel": "清爽流程与路线风",
+  "title": "问题→内容→产出三明治技术路线图（清爽流程风）",
+  "summary": "顶部科学问题与目标、中段分课题核心研究路径、底部考核指标与示范产出的经典三明治构图。",
+  "engine": "drawio",
+  "profile": "roadmap",
+  "track": "proposal-clean",
+  "diagramType": "pipeline",
+  "recommendedTheme": "proposal-clean",
+  "layoutArchetype": "sandwich-roadmap",
+  "recommendedPrimitives": [
+    "domainZone",
+    "blockArrow",
+    "stepBadge",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "重点研发「总体研究思路与技术路线图」",
+    "需要一眼交代“问题牵引 → 研究内容 → 指标与示范闭环”"
+  ],
+  "avoidWhen": [
+    "单一底层算法的微结构细节"
+  ],
+  "keywords": [
+    "技术路线",
+    "三明治",
+    "研究思路",
+    "闭环",
+    "重点研发"
+  ],
+  "defaultToneExamples": [
+    "清爽庄重三明治分层，顶层暖灰/藏青标定科学问题，中层三列并行展开关键技术攻关，底层宽幅粗箭汇总量化考核指标。",
+    "白底黑框高留白路线图，自上而下大箭头清晰传递问题牵引到示范验证的闭环因果，绝无多余装饰气泡。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 160,
+    "minRenderedFontPt": 8,
+    "forbidCandyColors": true
+  }
+}

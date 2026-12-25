@@ -9,106 +9,86 @@ import { scopedCatalog } from "../cli/catalog.js";
 import type { PluginGuidanceSnapshot, PluginMode } from "@dashbear/plugin-sdk";
 
 const method = [
-  "绘图台通过唯一引导 MCP 工具 diagram_get_guidance 暴露原则与 10 篇专题，全部建图、模板、编译、原语、补丁、门禁、评审与渲染操作统一走 dashbear-diagram CLI（首次使用或版本变化先跑 cli.help 核对配套入口，参数查 schema <命令> --json）。",
-  "一图一精灵（Tone 前置）与 10×3 分型：动笔前必先立 1 句核心图注与 1 句独一无二的「绘图基调（tone，20–50 字，同时钉死①配色基调②结构隐喻③架构/流水动线④唯一视觉焦点）」，经 create --tone / template init --tone / spec.ir.json 落盘。按图类显式选 --profile（flowchart/architecture/microarch/mechanism/timeline/roadmap/comparison/model/exhibition-board/survey-mosaic）与发表赛道 --track（proposal-clean/paper-arch/journal-mechanism）。",
-  "反思前置 · 绘前五戒与展厅三层节奏：①戒文字墙（短词 ≤8–14 字，禁整句与 Banner/胶囊）；②戒彩虹卡与糖果风（80–90% 素白/冷灰，填色 ≤3 色；重点研发首选 proposal-solemn 禁嫩绿/粉底/荧光黄/亮紫/亮橙/气泡，sandwich 允暖金/公务蓝/淡绿，microarch 允功能域四色守恒）；③戒伪容器（container=1 真嵌套 ≤3 层）；④戒蚂蚁字（论文 89/183mm ≥6pt；申报书 160mm 画布 760–960px、字号 14–16px 保 ≥8.0pt，<7pt 报错）；⑤保 35%–60% 留白并兼顾「展厅混排/现状拼盘×宏观关系（图中有图）×硬核机理」三层节奏。",
-  "软装零浪费黄金链路：①template list（13 套含展厅四层/现状 2×3 拼盘/三明治）→ template init；复杂拓扑 compile --ir；primitive emit（17 种含 photo-slot / image-embed-frame / vertical-spine-banner / semantic-feature-rail）；②高清 PNG 必用无分号 image=data:image/png,<base64>（严禁 ;base64,，单图 <1.8MB），守科技部令第 24 号三轨诚信（公开来源注明 / 3D 标概念示意 / 自有实拍留 photo-slot）；③check --strict --json 全绿后 render --grayscale --target-width-mm <mm> 双态目视 + review record（硬止停 ≤3 轮）。",
-  "改已有图保护：先读 diagrams/items/<key>/README.md 与 record.json，并用 show --key <key> --json 核对磁盘主图 actualSha256；修改写草稿后用 variant add --base-sha256 <sha> --rationale <原因> 另存候选。按 entryIndex 选读 10 篇专题。",
+  "绘图台通过唯一引导 MCP 工具 diagram_get_guidance 提供 6 篇跨场景通用绘图经验，并内置独立「三维绘图样板库（5 大写作场景 × 功能小类 × 8 种风格）」；全部建图、查样板、原语、编译、补丁、门禁、评审与渲染统一走 dashbear-diagram CLI（首次使用或版本变化先跑 cli.help，参数查 schema <命令> --json）。",
+  "自主判断与样板路由（严禁照抄外壳）：动笔前先自行判断「写作场景（sci-paper / key-rd-grant / nsfc-grant / thesis-ppt / tech-survey）× 功能小类 × 表现风格」，按需运行 dashbear-diagram pattern list / search / show 读取该类的专属提示词、可执行约束（字号/栏宽/色系/诚信）与构图启发；随后立 1 句独一无二的「一图一精灵」tone（20–50 字），优先吸收神韵独立创作，若用 pattern init 起步也必须按真实内容深度重构，绝不做填空题。",
+  "通用审美宪法：反文字墙（叶节点短词 ≤8–14 字，禁整句与大段铺贴，用图元代替文字）、三层视觉层级（唯一焦点 10–20%、主骨架 40–50%、背景退后）、保 35%–60% 呼吸留白、素底少色与灰度无损可读、按目标栏宽严防蚂蚁字（论文 89/183mm ≥6pt，Word 申报书 160mm ≥8pt，答辩 PPT ≥12pt）。",
+  "通用双引擎工艺与诚信三轨：概念架构图输出可编辑未压缩 draw.io XML（真嵌套 container=1、含 <br/> 必开 html=1、嵌图无分号 image=data:image/png,<base64> + aspect=fixed、善用 primitive emit / compile --ir / patch）；定量实验图走 matplotlib 统一纳入 diagrams/items/<key>/。公开原图注明出处，3D 概念图显式标注「概念示意」，自有实拍留 photo-slot 绝不造假。",
+  "门禁验收与版本治理：入库前必过 check --strict（自动叠加样板约束）+ render --grayscale --target-width-mm <mm> 双态目视 + review record（硬止停 ≤3 轮）；改已有图先核对 actualSha256 走 variant add，不静默覆盖人工精修或已验收主图；另建新 key 用 --supersedes 串版本链，废弃图用 archive 收纳。按 entryIndex 选读 6 篇通用专题。",
 ].join("\n\n");
 const philosophy =
   method +
-  "\n\n双轴产物工作区：单图绘制与改版直接以 diagrams/items/<key>/ 为定制化工作区（无需仅为此单图新建通用 Run）——先读 README.md 与 record.json，IR 蓝图/数据/脚本放 sources/，体检报告（check-latest.json）与栏宽/灰度目视评审放 reviews/，候选变体放 variants/，导出件放 exports/，收口更新 README.md 演进记录。仅在跨产物综合行动或代码 Patch 时联动通用 Run 并互记 linkedRuns。";
+  "\n\n产物工作区：单图绘制与改版直接围绕 diagrams/items/<key>/ 展开（sources/ 放 IR/数据/脚本，reviews/ 放体检与目视记录，variants/ 放变体，exports/ 放导出件，收口更新 README.md），无需仅为此单图新建通用 Run。";
 const expertMethod =
   method +
-  "\n\n专家工作区：可直接读写本课题 diagrams/（未关联 Run 也可工作），省略 --root；单图任务直接以 diagrams/items/<key>/ 为产物工作区，IR 蓝图/脚本放 sources/，体检与目视记录放 reviews/，临时草稿放会话私有目录，收口更新 README.md，无需新建通用 Run。交付时写明 tone、实际路径、候选名与验收依据。";
+  "\n\n专家工作区：可直接读写本课题 diagrams/，省略 --root；单图直接以 diagrams/items/<key>/ 为产物工作区，临时草稿放会话私有目录，收口更新 README.md。交付时写明选用样板/原创思路、tone、实际路径与验收依据。";
 const instructions = [
-  "仅写入工作区内 diagrams/ 受控路径；人工精修或外部修改过的主图不得静默覆盖或强行转正，必须另存变体。",
-  "每张图动笔前必立专属 tone，优先用 template init / compile --ir / primitive emit 起步；须过 check --strict 并完成目标栏宽与灰度双态目视复核（自动精修硬止停 ≤3 轮），未渲染不得声称已目视验收。",
+  "仅写入工作区内 diagrams/ 受控路径；人工精修、外部修改或已通过目视验收的主图不得静默覆盖，必须先核对 actualSha256 并另存变体；新版本另建 key 时必用 --supersedes 串联版本链并填 --group / --chapter，废弃草图用 dashbear-diagram archive 归档。",
+  "每张图动笔前先自主判断场景/小类/风格并按需查 pattern list/show，立专属 tone 后独立创作或深度重构；须过 check --strict 并完成目标栏宽与灰度双态目视复核（自动精修硬止停 ≤3 轮），未渲染不得声称已目视验收。",
   "多页源图不适用自动单页导出，需要单页成品时先拆分再导出。",
-  "在嵌入模式交付或引用某张科研图示时，优先通过主干 research_get_topic(topicId, link={type:\"plugin\", pluginId:\"diagram\", kind:\"diagram\", key:\"<key>\"}) 生成可点击产物链接，便于研究者在侧栏预览成品图或一键进绘图台编辑。",
+  "在嵌入模式交付或引用某张科研图示时，优先通过主干 research_get_topic(topicId, link={type:\"plugin\", pluginId:\"diagram\", kind:\"diagram\", key:\"<key>\"}) 生成可点击产物链接，便于研究者在侧栏预览或一键进绘图台编辑。",
 ];
 const topics = [
   [
-    "visual-tracks-and-tone",
-    "基调与视觉赛道",
-    "一图一精灵tone仪式与三轨选型",
-    "基调",
-    "tone",
-    "赛道",
-  ],
-  [
-    "profile-constraints",
-    "十类图约束矩阵",
-    "10图类×3赛道差异化阈值与防撞墙",
-    "流程图",
-    "展厅",
-    "profile",
-  ],
-  [
-    "anti-text-wall",
-    "绘前五戒反文字墙",
-    "首轮翻车尸检、五戒红线与减字法",
+    "general-anti-text-wall",
+    "反文字墙与图文分工",
+    "避免大量字数铺贴、减字三步法与文字剥离测试",
     "文字墙",
     "字数",
-    "五戒",
+    "精炼",
   ],
   [
-    "visual-hierarchy-and-primitives",
-    "动线与软装原语",
-    "三层视觉层级与17种软装原语",
-    "原语",
-    "总线",
-    "微结构",
-  ],
-  [
-    "diagram-archetypes",
-    "构型模板与IR蓝图",
-    "13套骨架模板选型与IR编译范例",
-    "模板",
-    "构图",
-    "IR",
-  ],
-  [
-    "exhibition-and-real-assets",
-    "展厅拼盘与实物图",
-    "三层节奏、无分号dataURI与诚信三轨",
-    "实拍",
-    "拼盘",
-    "dataURI",
-  ],
-  [
-    "palette-and-semantics",
-    "主题色槽与灰度",
-    "Theme v2双层色槽、9色板与重点研发严肃配色",
-    "配色",
-    "主题",
-    "严肃",
-  ],
-  [
-    "layout-and-density",
-    "留白嵌套与字号",
-    "35-60%留白、真嵌套与160mm≥8pt字号",
+    "general-visual-hierarchy",
+    "视觉层级留白与栏宽",
+    "3秒扫读、三层焦点、35-60%留白、灰度与缩印字号",
     "留白",
-    "重叠",
+    "层级",
     "字号",
   ],
   [
-    "drawio-xml-craft",
-    "可编辑XML与补丁",
-    "未压缩XML、container=1与局部patch",
-    "XML",
-    "断线",
-    "patch",
+    "general-tone-and-originality",
+    "自主样板路由与原创",
+    "场景×小类×风格判断、查样板库、一图一精灵tone与反照抄",
+    "样板",
+    "tone",
+    "原创",
   ],
   [
-    "workflow-paper-figure",
-    "首轮成图验收剧本",
-    "tone→编译→门禁→双态渲染→3轮止停",
-    "交付",
-    "变体",
+    "general-primitives-and-craft",
+    "双引擎工艺与软装原语",
+    "draw.io真嵌套/html=1/无分号dataURI、17原语与matplotlib",
+    "原语",
+    "XML",
+    "工艺",
+  ],
+  [
+    "general-academic-integrity",
+    "学术诚信与实物三轨",
+    "公开图注明出处、3D标概念示意、自有实拍留photo-slot",
+    "诚信",
+    "实拍",
+    "出处",
+  ],
+  [
+    "general-review-workflow",
+    "门禁目视验收与版本",
+    "check门禁、双态渲染、3轮止停、变体保护与版本链",
     "验收",
+    "变体",
+    "门禁",
   ],
 ];
+const LEGACY_ENTRY_ALIASES: Record<string, string> = {
+  "anti-text-wall": "general-anti-text-wall",
+  "layout-and-density": "general-visual-hierarchy",
+  "palette-and-semantics": "general-visual-hierarchy",
+  "profile-constraints": "general-tone-and-originality",
+  "visual-tracks-and-tone": "general-tone-and-originality",
+  "diagram-archetypes": "general-tone-and-originality",
+  "visual-hierarchy-and-primitives": "general-primitives-and-craft",
+  "drawio-xml-craft": "general-primitives-and-craft",
+  "exhibition-and-real-assets": "general-academic-integrity",
+  "workflow-paper-figure": "general-review-workflow",
+};
 const categories = ["method", "workflow"].map((id, i) => ({
   id,
   slug: id,
@@ -222,7 +202,9 @@ export class Guidance {
           fileName: id + ".md",
           categoryId:
             custom.categoryId ??
-            (id.startsWith("workflow") ? "workflow" : "method"),
+            (id.startsWith("workflow") || id === "general-review-workflow"
+              ? "workflow"
+              : "method"),
           title: custom.title ?? topic?.[1] ?? id,
           summary: custom.summary ?? topic?.[2] ?? "",
           triggers: custom.triggers ?? topic?.slice(3) ?? [],
@@ -304,7 +286,11 @@ export class Guidance {
           (e) => category === "all" || e.categoryId === category,
         ),
       };
-    const entry = entries.find((e) => e.id === (entryId ?? category));
+    const requested = entryId ?? category;
+    const resolvedId = requested
+      ? (LEGACY_ENTRY_ALIASES[requested] ?? requested)
+      : requested;
+    const entry = entries.find((e) => e.id === resolvedId);
     if (!entry) throw Error("指导条目不存在或已停用");
     return { mode: "entry", entry };
   }

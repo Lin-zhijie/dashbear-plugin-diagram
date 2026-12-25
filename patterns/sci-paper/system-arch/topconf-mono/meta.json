@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/system-arch/topconf-mono",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "system-arch",
+  "categoryLabel": "系统总体架构图",
+  "style": "topconf-mono",
+  "styleLabel": "顶会极简黑白点睛风",
+  "title": "SCI 系统总体架构图（顶会黑白点睛）",
+  "summary": "纯白细黑线框勾勒系统拓扑，唯一强调色标出本文新增组件与数据快路径。",
+  "engine": "drawio",
+  "profile": "architecture",
+  "track": "paper-arch",
+  "diagramType": "architecture",
+  "recommendedTheme": "topconf-mono-accent",
+  "layoutArchetype": "fast-slow-path",
+  "recommendedPrimitives": [
+    "domainZone",
+    "blockArrow",
+    "lockBadge"
+  ],
+  "whenToUse": [
+    "OSDI/SOSP/SIGCOMM/NSDI 等偏好极简硬核黑白线的系统顶会",
+    "需要黑白打印 100% 无损可读"
+  ],
+  "avoidWhen": [
+    "需要用 4 种颜色区分复杂异构功能域时"
+  ],
+  "keywords": [
+    "系统总图",
+    "黑白",
+    "顶会",
+    "快慢路径",
+    "极简"
+  ],
+  "defaultToneExamples": [
+    "SIGCOMM 硬核黑白骨架，全图细黑正交折线刻画原有协议栈，仅以深蓝色粗箭标明本文新增快路径。",
+    "纯白底建筑线稿风，虚线区分已有组件与本文实线创新模块，无任何彩色背景块干扰。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

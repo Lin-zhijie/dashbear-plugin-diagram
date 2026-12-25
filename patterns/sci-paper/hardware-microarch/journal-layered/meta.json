@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/hardware-microarch/journal-layered",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "hardware-microarch",
+  "categoryLabel": "硬件与芯片微架构",
+  "style": "journal-layered",
+  "styleLabel": "顶刊克制分层色风",
+  "title": "芯片与硬件微架构数据通路图（顶刊分层色）",
+  "summary": "标准芯片总线、片上存储矩阵、MUX 梯形与微流水阵列，功能域四色跨层守恒。",
+  "engine": "drawio",
+  "profile": "microarch",
+  "track": "journal-mechanism",
+  "diagramType": "architecture",
+  "recommendedTheme": "paper-arch",
+  "layoutArchetype": "bus-microarch",
+  "recommendedPrimitives": [
+    "systemBus",
+    "microGrid",
+    "muxTrapezoid",
+    "ringBuffer",
+    "bitmapGrid"
+  ],
+  "whenToUse": [
+    "ISCA/MICRO/HPCA/ISSCC/JSSC 芯片、FPGA、SmartNIC 微架构图",
+    "需表达带宽位宽、SRAM 阵列与流水线级"
+  ],
+  "avoidWhen": [
+    "宏观业务逻辑或软件服务调用链"
+  ],
+  "keywords": [
+    "微架构",
+    "芯片",
+    "ASIC",
+    "FPGA",
+    "总线",
+    "流水线",
+    "SRAM"
+  ],
+  "defaultToneExamples": [
+    "对标 Occamy 芯片手册感，横贯中央宽灰系统总线串联计算/存储/互连/控制四域，四色极浅底色严守功能语义。",
+    "硬核微结构剖面图，用微网格阵列与梯形 MUX 替代普通方框，聚焦片上无阻塞交叉开关数据通路。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}

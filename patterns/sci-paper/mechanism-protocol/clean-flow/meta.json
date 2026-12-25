@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "sci-paper/mechanism-protocol/clean-flow",
+  "scene": "sci-paper",
+  "sceneLabel": "SCI / 国际顶会论文",
+  "category": "mechanism-protocol",
+  "categoryLabel": "算法与协议机理图",
+  "style": "clean-flow",
+  "styleLabel": "清爽流程与路线风",
+  "title": "算法执行机制流程图（清爽流程风）",
+  "summary": "决策分支清晰、输入输出明确的无噪音算法流程图，适合方法章节核心步骤拆解。",
+  "engine": "drawio",
+  "profile": "flowchart",
+  "track": "proposal-clean",
+  "diagramType": "pipeline",
+  "recommendedTheme": "flow-minimal",
+  "layoutArchetype": "branching-flowchart",
+  "recommendedPrimitives": [
+    "stepBadge",
+    "blockArrow",
+    "floatingTag"
+  ],
+  "whenToUse": [
+    "算法存在清晰条件分支、迭代收敛或双阶段求解",
+    "与正文 Algorithm 伪代码形成可视化互补"
+  ],
+  "avoidWhen": [
+    "线性无分支的 3 步常规流水（太简单不值得单独画图）"
+  ],
+  "keywords": [
+    "算法",
+    "流程图",
+    "分支",
+    "迭代",
+    "机理"
+  ],
+  "defaultToneExamples": [
+    "清爽极简白底流程，标准菱形判定与锐角算子框严格居中对齐，粗箭头凸显主收敛路径。",
+    "留白充裕的算法推演图，左侧轻量灰底锚定离线预处理，右侧深蓝实框突出在线迭代求解核。"
+  ],
+  "templateFile": "template.drawio",
+  "previewFile": "preview.svg",
+  "constraints": {
+    "targetWidthMm": 183,
+    "minRenderedFontPt": 6,
+    "forbidCandyColors": true
+  }
+}
