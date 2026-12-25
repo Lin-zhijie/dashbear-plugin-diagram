@@ -219,6 +219,8 @@ export function Drawer({
   busy,
   groups,
   palettes,
+  docked = false,
+  onDirtyChange,
 }: {
   row: Row;
   locked: React.RefObject<boolean>;
@@ -230,6 +232,8 @@ export function Drawer({
   busy: boolean;
   groups: Group[];
   palettes: Palette[];
+  docked?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { key } = r;
   const [compare, setCompare] = useState(false);
@@ -262,8 +266,12 @@ export function Drawer({
     key +
     "/exports/figure.pdf}";
   useEffect(() => {
+    if (docked) {
+      onDirtyChange?.(dirty || compare);
+      return () => onDirtyChange?.(false);
+    }
     reportPage(r, dirty ? "信息尚未保存，仅引用已保存版本" : undefined, dirty);
-  }, [r, dirty]);
+  }, [r, dirty, compare, docked, onDirtyChange]);
   useEffect(() => {
     locked.current = dirty || compare;
     return () => {
@@ -309,9 +317,9 @@ export function Drawer({
   }, [key, version]);
   const manual = groups.filter((g) => !g.diagramType);
   return (
-    <aside className="drawer" aria-label="图示详情">
+    <aside className={`drawer${docked ? " is-docked" : ""}`} aria-label="图示详情">
       <div className="rail drawer-head">
-        <strong>图示详情</strong>
+        <strong title={r.title}>{docked ? r.title : "图示详情"}</strong>
         <div className="space" />
         <button disabled={busy} onClick={edit}>
           <Pencil />
@@ -345,14 +353,16 @@ export function Drawer({
         >
           <FolderOpen />
         </button>
-        <button
-          className="icon"
-          aria-label="关闭详情"
-          title="关闭详情"
-          onClick={close}
-        >
-          <PanelRightClose />
-        </button>
+        {!docked && (
+          <button
+            className="icon"
+            aria-label="关闭详情"
+            title="关闭详情"
+            onClick={close}
+          >
+            <PanelRightClose />
+          </button>
+        )}
       </div>
       <div className="drawer-scroll">
         <fieldset disabled={busy}>

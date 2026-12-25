@@ -38,6 +38,10 @@
     "distDir": "./dist-ui",
     "entryHtml": "index.html",
     "embedQuery": "?mode=embedded",
+    "inspector": {
+      "label": "图示详情",
+      "query": "?mode=embedded&panel=inspector"
+    },
     "links": [{ "kind": "diagram", "label": "图示", "extensions": [".drawio"] }]
   },
   "standalone": {

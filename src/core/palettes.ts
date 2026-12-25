@@ -218,6 +218,15 @@ export const palettes: ThemeSpec[] = [
       "#E5E7EB",
       "#374151",
       "#6B7280",
+      // 兼容 sandwich 三明治语义槽（暖金难点 / 淡绿成果产出，沉稳档案色）
+      "#FFFBEB",
+      "#FEF3C7",
+      "#B45309",
+      "#92400E",
+      "#ECFDF5",
+      "#F0FDF4",
+      "#166534",
+      "#0F766E",
     ],
   }),
   makeTheme({
@@ -265,6 +274,15 @@ export const palettes: ThemeSpec[] = [
       "#475569",
       "#1E293B",
       "#111827",
+      // 兼容 sandwich 三明治语义槽（暖金难点 / 淡绿成果产出，沉稳档案色）
+      "#FFFBEB",
+      "#FEF3C7",
+      "#B45309",
+      "#92400E",
+      "#ECFDF5",
+      "#F0FDF4",
+      "#166534",
+      "#0F766E",
     ],
   }),
   makeTheme({

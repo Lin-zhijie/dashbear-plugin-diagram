@@ -16,6 +16,8 @@
 | **`roadmap`** | 申报书技术路线、课题分解、组织治理 | `ref-1` / `ref-2` | **≤12 字**（硬上限 18） | ≤3 层 | 90% 纯白锐角黑框 + 淡黄浮签 + 2–3 色粗空心箭头 | `driverBand`、`floatingTag`、`blockArrow`、`domainZone` | 严禁把 KPI 考核表、法规文号、攻关细则塞进课题盒！框内只留编号/短名/单位，其余归正文与表格。 |
 | **`comparison`** | 基线 vs 本文、代际演进、双范式对照 | NSDI / SIGCOMM 对比图 | ≤12 字（硬上限 18） | ≤3 层 | 基线全素灰/白；仅本文**差异区段**上唯一高亮色 | `domainZone`（双区镜像）、`blockArrow`、`ratioBar` | 严格**上下或左右镜像对称**，同位元素坐标对齐、共享输入/输出，仅在变化处标定量差值锚点（如 `7.2×`、`-83%`）。 |
 | **`model`** | 神经网络、Transformer、张量流与数学概念 | NeurIPS / ICLR 方法图 | **≤8 字**（硬上限 14） | ≤3 层 | 低饱和莫兰迪浅底 + 算子高对比符号 | `microGrid`（张量/矩阵块）、`muxTrapezoid`（漏斗/融合）、`ratioBar` | 用矩阵/张量叠层、`⊕/⊗` 算子与维度短标 `[B,H,N,d]` 说话；严禁把数学推导写成盒内散文。 |
+| **`exhibition-board`** | 国家重大工程四层实景/硬件混排展板 | `most-ref-07/11` | ≤14 字（硬上限 22） | ≤3 层 | `proposal-solemn` 深蓝主轴 + 最多 4 类语义槽 | `vertical-spine-banner`、`semantic-feature-rail`、`image-embed-frame`、`photo-slot` | 宏观意义与关系优先；3D 底图标“概念示意”，自有实拍留 `photo-slot`，严禁碎参数堆砌。 |
+| **`survey-mosaic`** | 国内外现状原图多宫格拼盘、研究基础证据墙 | `most-ref-01/02/12` | ≤16 字（硬上限 24） | ≤3 层 | 极简细黑框 + 纯白/冷灰底签（零糖果色） | `image-embed-frame`、`photo-slot` | 宫格内原图必须高清裁剪核心局部并注明来源；外框标签守 `160 mm ≥ 8.0 pt`。 |
 
 ---
 

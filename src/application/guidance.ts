@@ -9,11 +9,11 @@ import { scopedCatalog } from "../cli/catalog.js";
 import type { PluginGuidanceSnapshot, PluginMode } from "@dashbear/plugin-sdk";
 
 const method = [
-  "绘图台通过唯一引导 MCP 工具 diagram_get_guidance 暴露原则与 9 篇专题，全部建图、模板、编译、原语、补丁、门禁、评审与渲染操作统一走 dashbear-diagram CLI（首次使用或版本变化先跑 cli.help 核对配套入口，参数查 schema <命令> --json）。",
-  "一图一精灵（Tone 前置）与 8×3 分型：动笔前必先立 1 句核心图注与 1 句独一无二的「绘图基调（tone，20–50 字，同时钉死①配色基调②结构隐喻③架构/流水动线④唯一视觉焦点）」，经 create --tone / template init --tone / spec.ir.json 落盘，严禁两图共用模板腔。按图类显式选 --profile（flowchart/architecture/microarch/mechanism/timeline/roadmap/comparison/model）与发表赛道 --track（proposal-clean/paper-arch/journal-mechanism），差异化施规绝不一刀切。",
-  "反思前置 · 绘前五戒：①戒文字墙（叶节点短词 ≤8–14 字，禁整句、>2 条 bullet 墙与顶栏 Banner/胶囊，解释进图题）；②戒彩虹卡与糖果风（80–90% 素白/极浅灰，有彩填色 ≤3 色；重点研发/重大工程申报书禁嫩绿/粉底/荧光黄/亮紫/亮橙/大圆角气泡，主干用纯白+炭黑冷灰+公务深蓝，深红仅作边框/红线；microarch 允功能域四色守恒）；③戒伪容器与纯圆角矩形堆砌（过 Container Test，域框必用 container=1 真嵌套 ≤3 层）；④戒蚂蚁字（论文 89/183mm 保等效字号 ≥6pt；申报书 Word 160mm 画布收紧 760–960px、字号 14–16px，保 ≥8.0pt，<7pt 报错）；⑤保留 35%–60% 呼吸留白并过 3 秒扫读与文字剥离双测。",
-  "软装零浪费黄金链路（别从零手拼 <mxCell>）：①脚手架起步：template list → template init --template <id> --theme <id> --tone \"...\"；复杂拓扑写 sources/spec.ir.json → compile --ir 自动布局；微结构用 primitive list / primitive emit（13 种标准原语）；②严检门禁：check --file <f> --profile <p> --track <t> --target-width-mm <89|160|183> --strict --json 全绿才入库；③双态目视与有界精修：render <key> --formats png,svg,pdf --grayscale --target-width-mm <mm> → 四维打分 + 双测 + review record 留档；微调优先 patch 按 cellId 局部改，自动精修硬止停 ≤3 轮。",
-  "改已有图保护：先读 diagrams/items/<key>/README.md 与 record.json，并用 show --key <key> --json 核对磁盘主图 actualSha256（页面提问不含未保存草稿）；修改写草稿后用 variant add --key <key> --name <名> --file <草稿> --base-sha256 <sha> --rationale <原因> 另存候选，提醒研究者在「对照变体」核验采用。按 entryIndex 选读 9 篇专题。",
+  "绘图台通过唯一引导 MCP 工具 diagram_get_guidance 暴露原则与 10 篇专题，全部建图、模板、编译、原语、补丁、门禁、评审与渲染操作统一走 dashbear-diagram CLI（首次使用或版本变化先跑 cli.help 核对配套入口，参数查 schema <命令> --json）。",
+  "一图一精灵（Tone 前置）与 10×3 分型：动笔前必先立 1 句核心图注与 1 句独一无二的「绘图基调（tone，20–50 字，同时钉死①配色基调②结构隐喻③架构/流水动线④唯一视觉焦点）」，经 create --tone / template init --tone / spec.ir.json 落盘。按图类显式选 --profile（flowchart/architecture/microarch/mechanism/timeline/roadmap/comparison/model/exhibition-board/survey-mosaic）与发表赛道 --track（proposal-clean/paper-arch/journal-mechanism）。",
+  "反思前置 · 绘前五戒与展厅三层节奏：①戒文字墙（短词 ≤8–14 字，禁整句与 Banner/胶囊）；②戒彩虹卡与糖果风（80–90% 素白/冷灰，填色 ≤3 色；重点研发首选 proposal-solemn 禁嫩绿/粉底/荧光黄/亮紫/亮橙/气泡，sandwich 允暖金/公务蓝/淡绿，microarch 允功能域四色守恒）；③戒伪容器（container=1 真嵌套 ≤3 层）；④戒蚂蚁字（论文 89/183mm ≥6pt；申报书 160mm 画布 760–960px、字号 14–16px 保 ≥8.0pt，<7pt 报错）；⑤保 35%–60% 留白并兼顾「展厅混排/现状拼盘×宏观关系（图中有图）×硬核机理」三层节奏。",
+  "软装零浪费黄金链路：①template list（13 套含展厅四层/现状 2×3 拼盘/三明治）→ template init；复杂拓扑 compile --ir；primitive emit（17 种含 photo-slot / image-embed-frame / vertical-spine-banner / semantic-feature-rail）；②高清 PNG 必用无分号 image=data:image/png,<base64>（严禁 ;base64,，单图 <1.8MB），守科技部令第 24 号三轨诚信（公开来源注明 / 3D 标概念示意 / 自有实拍留 photo-slot）；③check --strict --json 全绿后 render --grayscale --target-width-mm <mm> 双态目视 + review record（硬止停 ≤3 轮）。",
+  "改已有图保护：先读 diagrams/items/<key>/README.md 与 record.json，并用 show --key <key> --json 核对磁盘主图 actualSha256；修改写草稿后用 variant add --base-sha256 <sha> --rationale <原因> 另存候选。按 entryIndex 选读 10 篇专题。",
 ].join("\n\n");
 const philosophy =
   method +
@@ -38,10 +38,10 @@ const topics = [
   ],
   [
     "profile-constraints",
-    "八类图约束矩阵",
-    "8图类×3赛道差异化阈值与防撞墙",
+    "十类图约束矩阵",
+    "10图类×3赛道差异化阈值与防撞墙",
     "流程图",
-    "微架构",
+    "展厅",
     "profile",
   ],
   [
@@ -55,7 +55,7 @@ const topics = [
   [
     "visual-hierarchy-and-primitives",
     "动线与软装原语",
-    "三层视觉层级与13种微结构原语",
+    "三层视觉层级与17种软装原语",
     "原语",
     "总线",
     "微结构",
@@ -63,10 +63,18 @@ const topics = [
   [
     "diagram-archetypes",
     "构型模板与IR蓝图",
-    "10套骨架模板选型与IR编译范例",
+    "13套骨架模板选型与IR编译范例",
     "模板",
     "构图",
     "IR",
+  ],
+  [
+    "exhibition-and-real-assets",
+    "展厅拼盘与实物图",
+    "三层节奏、无分号dataURI与诚信三轨",
+    "实拍",
+    "拼盘",
+    "dataURI",
   ],
   [
     "palette-and-semantics",

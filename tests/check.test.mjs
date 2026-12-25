@@ -166,7 +166,9 @@ test("三大假阳性彻底清零：平铺背景容器、双端坐标自由线�
 });
 
 test("8 大精细科研图类 Profile 差异化阈值、别名兼容与反卡片墙/缩印字号硬门禁", () => {
-  assert.equal(PROFILES.length, 8);
+  assert.equal(PROFILES.length, 10);
+  assert.ok(PROFILES.includes("exhibition-board"));
+  assert.ok(PROFILES.includes("survey-mosaic"));
   assert.equal(normalizeProfile("flow"), "flowchart");
   assert.equal(normalizeProfile("structure"), "architecture");
   assert.equal(normalizeProfile(undefined, "hardware-timeline"), "timeline");
@@ -217,4 +219,83 @@ test("8 大精细科研图类 Profile 差异化阈值、别名兼容与反卡片
     nextFor("W", "a", checkXml(xml), ["thumb.png"], []).next,
     /render/,
   );
+});
+
+test("invalid-data-uri-semicolon 硬拦截、合法 shape=image 锚点放行与碰撞保留、sandwich 三明治色槽兼容", () => {
+  const validPng =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+  // 1. 错误写法（含 ;base64,）必须触发 error 级 invalid-data-uri-semicolon
+  const badImg = model(
+    `<mxCell id="imgBad" value="" style="shape=image;image=data:image/png;base64,${validPng};strokeColor=none" vertex="1" parent="1"><mxGeometry x="20" y="20" width="200" height="120" as="geometry"/></mxCell>`,
+  );
+  const badRes = checkXml(badImg, "proposal-solemn", {
+    profile: "survey-mosaic",
+    track: "proposal-clean",
+    targetWidthMm: 160,
+  });
+  assert.equal(badRes.gate, "fail");
+  const badIssue = badRes.issues.find((i) => i.code === "invalid-data-uri-semicolon");
+  assert.ok(badIssue);
+  assert.equal(badIssue.severity, "error");
+  assert.deepEqual(badIssue.cellIds, ["imgBad"]);
+  assert.match(badIssue.suggestion, /image=data:image\/png,<base64>/);
+  assert.match(
+    nextFor("W", "a", badRes, [], []).next,
+    /exhibition-and-real-assets/,
+  );
+
+  // 2. 正确写法（无分号）放行、不报空盒/卡片墙/offPalette，且正确计数 imageNodeCount
+  const okImg = model(
+    `<mxCell id="imgOk" value="" style="shape=image;imageAspect=1;aspect=fixed;image=data:image/png,${validPng};strokeColor=none;fillColor=none" vertex="1" parent="1"><mxGeometry x="20" y="20" width="200" height="120" as="geometry"/></mxCell>`,
+  );
+  const okRes = checkXml(okImg, "proposal-solemn", {
+    profile: "exhibition-board",
+    track: "proposal-clean",
+    targetWidthMm: 160,
+  });
+  assert.equal(okRes.gate, "pass", JSON.stringify(okRes.issues));
+  assert.equal(okRes.pages[0].imageNodeCount, 1);
+  assert.equal(okRes.pages[0].contentLeafNodes, 0);
+
+  // 3. 两个 shape=image 节点重叠仍必须触发 true-overlap
+  const collideImg = model(
+    `<mxCell id="i1" value="" style="shape=image;image=data:image/png,${validPng};strokeColor=none;fillColor=none" vertex="1" parent="1"><mxGeometry x="20" y="20" width="200" height="120" as="geometry"/></mxCell>` +
+      `<mxCell id="i2" value="" style="shape=image;image=data:image/png,${validPng};strokeColor=none;fillColor=none" vertex="1" parent="1"><mxGeometry x="100" y="40" width="200" height="120" as="geometry"/></mxCell>`,
+  );
+  const colRes = checkXml(collideImg, "proposal-solemn", {
+    profile: "survey-mosaic",
+    track: "proposal-clean",
+    targetWidthMm: 160,
+  });
+  assert.ok(colRes.pages[0].overlapCount >= 1);
+  assert.ok(colRes.issues.some((i) => i.code === "true-overlap" && i.severity === "error"));
+
+  // 4. sandwich 暖金/公务蓝/淡绿三色槽在 proposal-solemn 下 0 offPalette、0 too-many-fills
+  const sandwich = model(
+    `<mxCell id="z1" value="难点" style="container=1;fillColor=#FEF3C7;strokeColor=#B45309;fontSize=15;fontColor=#0F172A" vertex="1" parent="1"><mxGeometry x="20" y="20" width="240" height="80" as="geometry"/></mxCell>` +
+      `<mxCell id="z2" value="内容" style="container=1;fillColor=#EFF6FF;strokeColor=#1D4ED8;fontSize=15;fontColor=#0F172A" vertex="1" parent="1"><mxGeometry x="20" y="120" width="240" height="80" as="geometry"/></mxCell>` +
+      `<mxCell id="z3" value="产出" style="container=1;fillColor=#ECFDF5;strokeColor=#166534;fontSize=15;fontColor=#0F172A" vertex="1" parent="1"><mxGeometry x="20" y="220" width="240" height="80" as="geometry"/></mxCell>`,
+  );
+  const swRes = checkXml(sandwich, "proposal-solemn", {
+    profile: "roadmap",
+    track: "proposal-clean",
+    targetWidthMm: 160,
+  });
+  assert.equal(swRes.gate, "pass", JSON.stringify(swRes.issues));
+  assert.deepEqual(swRes.pages[0].offPalette, []);
+
+  // 5. exhibition-board / survey-mosaic 同样受申报书 160mm 缩印字号红线约束（<7pt error）
+  const tinyBoard = model(
+    `<mxCell id="l" value="左" style="fontSize=12;fillColor=#FFFFFF;fontColor=#0F172A;strokeColor=#0F172A" vertex="1" parent="1"><mxGeometry x="0" y="0" width="120" height="50" as="geometry"/></mxCell>` +
+      `<mxCell id="r" value="右" style="fontSize=12;fillColor=#FFFFFF;fontColor=#0F172A;strokeColor=#0F172A" vertex="1" parent="1"><mxGeometry x="800" y="0" width="120" height="50" as="geometry"/></mxCell>`,
+  );
+  for (const prof of ["exhibition-board", "survey-mosaic"]) {
+    const res = checkXml(tinyBoard, "proposal-solemn", {
+      profile: prof,
+      track: "proposal-clean",
+      targetWidthMm: 160,
+    });
+    assert.ok(res.issues.some((i) => i.code === "font-too-small" && i.severity === "error"));
+  }
 });

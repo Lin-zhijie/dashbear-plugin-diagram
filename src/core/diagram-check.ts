@@ -17,6 +17,8 @@ export const PROFILES = [
   "roadmap",
   "comparison",
   "model",
+  "exhibition-board",
+  "survey-mosaic",
 ] as const;
 
 export type DiagramProfile = (typeof PROFILES)[number];
@@ -187,6 +189,42 @@ export const PROFILE_RULES: Record<DiagramProfile, ProfileRule> = {
     exemptCardWall: false,
     checkTimelineAxis: false,
   },
+  "exhibition-board": {
+    profile: "exhibition-board",
+    label: "展厅级四层实景/硬件混排展板",
+    nodeWarn: 14,
+    nodeFail: 22,
+    totalWarn: 280,
+    totalFail: 420,
+    densityWarn: 45,
+    densityFail: 65,
+    fillWarn: 4,
+    fillFail: 5,
+    wsMinError: 0.14,
+    wsMaxWarn: 0.9,
+    maxNesting: 3,
+    requirePrimaryFlow: false,
+    exemptCardWall: true,
+    checkTimelineAxis: false,
+  },
+  "survey-mosaic": {
+    profile: "survey-mosaic",
+    label: "国内外现状原图多宫格拼盘与实物证据墙",
+    nodeWarn: 16,
+    nodeFail: 24,
+    totalWarn: 280,
+    totalFail: 420,
+    densityWarn: 48,
+    densityFail: 68,
+    fillWarn: 3,
+    fillFail: 4,
+    wsMinError: 0.12,
+    wsMaxWarn: 0.9,
+    maxNesting: 3,
+    requirePrimaryFlow: false,
+    exemptCardWall: true,
+    checkTimelineAxis: false,
+  },
 };
 
 export function normalizeProfile(
@@ -218,6 +256,7 @@ export function normalizeProfile(
 
 export type IssueCode =
   | "xml-invalid"
+  | "invalid-data-uri-semicolon"
   | "dangling-edge"
   | "true-overlap"
   | "missing-geometry"
@@ -302,6 +341,13 @@ const MICRO_KINDS = new Set([
   "ratioTitle",
   "stepBadge",
   "lockBadge",
+  "photoSlot",
+  "imageEmbedFrame",
+  "imageAnchor",
+  "imageFrameLabel",
+  "verticalSpineBanner",
+  "semanticFeatureRail",
+  "semanticRailTag",
 ]);
 
 const MICRO_SUB_CELLS = new Set([
@@ -319,7 +365,12 @@ const MICRO_SUB_CELLS = new Set([
   "ratioTitle",
   "stepBadge",
   "floatingTag",
+  "imageAnchor",
+  "imageFrameLabel",
+  "semanticRailTag",
 ]);
+
+const INVALID_DATA_URI_SEMICOLON_RE = /image\s*=\s*data:image\/[^;\s,]+;base64,/i;
 
 // 仅接收未压缩的 draw.io 文件或单页模型，拒绝 DTD。保留对象包装器上的 id 与 label，并捕获自由线端点。
 export function parseXml(xml: string) {
@@ -585,6 +636,8 @@ function inspect(
   const shadowCells: string[] = [];
   const fontTooSmallCells: string[] = [];
   const fontSlightlySmallCells: string[] = [];
+  const imageNodes: string[] = [];
+  const invalidDataUriCells: string[] = [];
   const fontErrThresholdPt = track === "proposal-clean" ? 7 : 6;
   const fontWarnThresholdPt = track === "proposal-clean" ? 8 : 6;
   const used = new Set<string>();
@@ -827,6 +880,13 @@ function inspect(
 
     if (style.shadow === "1") shadowCells.push(a.id);
 
+    // 硬检查：draw.io style 语法以分号分隔，data:image/png;base64, 会被截断导致图片不显示
+    if (INVALID_DATA_URI_SEMICOLON_RE.test(a.style ?? "")) {
+      invalidDataUriCells.push(a.id);
+    }
+    const isImageNode = a.vertex === "1" && style.shape === "image";
+    if (isImageNode) imageNodes.push(a.id);
+
     if (a.edge === "1") {
       edgeCount++;
       const hasValidSrc =
@@ -1000,7 +1060,7 @@ function inspect(
         contrast: cRatio,
         fontSize: effectiveCellFont,
       });
-    } else if (a.vertex === "1" && !MICRO_SUB_CELLS.has(style.dashbearKind ?? "")) {
+    } else if (a.vertex === "1" && !isImageNode && !MICRO_SUB_CELLS.has(style.dashbearKind ?? "")) {
       const box = boxById.get(a.id);
       if (box && !box.isContainer && !flatContainerSet.has(a.id)) {
         contentLeafCount++;
@@ -1055,6 +1115,18 @@ function inspect(
   const push = (issue: Omit<CheckIssue, "page">) =>
     issues.push({ page: pageIndex, ...issue });
 
+  if (invalidDataUriCells.length > 0) {
+    push({
+      code: "invalid-data-uri-semicolon",
+      severity: "error",
+      category: "xml",
+      cellIds: invalidDataUriCells,
+      metric: invalidDataUriCells.length,
+      threshold: 0,
+      message: `检测到 ${invalidDataUriCells.length} 个节点在 style 中误写 image=data:image/...;base64,（分号会被 draw.io 截断导致图片无法显示）。`,
+      suggestion: "移除 ;base64，统一改为无分号写法 image=data:image/png,<base64>（或使用 image-embed-frame 原语生成）。",
+    });
+  }
   if (dangling.length) {
     push({
       code: "dangling-edge",
@@ -1409,6 +1481,9 @@ function inspect(
       fontSizeCount: fontSizes.size,
       shadowCells,
       lowContrast,
+      imageNodes,
+      imageNodeCount: imageNodes.length,
+      invalidDataUriCells,
     },
     issues,
   };
@@ -1426,7 +1501,9 @@ export function checkXml(
   const baseRule = PROFILE_RULES[profile];
   const track: VisualTrack = options.track ?? theme.track;
   const rule: ProfileRule =
-    track === "proposal-clean" && profile !== "microarch"
+    track === "proposal-clean" &&
+    profile !== "microarch" &&
+    profile !== "exhibition-board"
       ? {
           ...baseRule,
           fillWarn: Math.min(baseRule.fillWarn, 3),

@@ -35,13 +35,20 @@ import {
 } from "lucide-react";
 import {
   embedded,
+  firstInspectorSync,
   firstObject,
+  hasHostInspector,
+  isInspectorPanel,
   objectKey,
   reportOpen,
+  type InspectorActionPayload,
+  type InspectorSyncPayload,
   type OpenObject,
   reportPage,
   ready,
   invoke,
+  sendInspectorAction,
+  sendInspectorSync,
   switchRoot,
   labels,
   profileLabels,
@@ -128,7 +135,10 @@ function App() {
   const file = useRef<HTMLInputElement>(null);
   const [exportTarget, setExportTarget] = useState<ExportTarget>();
   const [editorVersion, setEditorVersion] = useState(0);
+  const [dockedInspector, setDockedInspector] = useState(false);
+  const [inspectorDirty, setInspectorDirty] = useState(false);
   const detailLocked = useRef(false);
+  const focusInspectorNext = useRef(false);
   const running = useRef(false);
   const refreshPending = useRef(false);
   const gallery = useRef<HTMLElement>(null);
@@ -169,6 +179,7 @@ function App() {
       }>("diagram.gallery"),
     ]);
     if (refreshPending.current) return;
+    setDockedInspector(hasHostInspector());
     setLoadFailed(false);
     setRoot(workspace);
     setRows(snapshot.items);
@@ -248,6 +259,51 @@ function App() {
     // 同一张图在编辑器和检视栏之间切换时保持聊天，不短暂跳回空画廊。
     if (!request && !draft && !current && version) reportPage(null);
   }, [request, current, draft, version]);
+  // 宿主挂靠检视器模式：主画廊负责发布 page-context 并实时向右侧栏检视器同步选中图键。
+  useEffect(() => {
+    if (!dockedInspector || draft || !version) return;
+    if (current) {
+      reportPage(
+        current,
+        inspectorDirty ? "信息尚未保存，仅引用已保存版本" : undefined,
+        inspectorDirty,
+      );
+    }
+    const focus = focusInspectorNext.current;
+    focusInspectorNext.current = false;
+    sendInspectorSync({
+      key: current?.key ?? "",
+      version,
+      ...(focus ? { focus: true } : {}),
+    });
+  }, [dockedInspector, draft, current, version, inspectorDirty]);
+  // 接收宿主右侧栏检视器发回的编辑、导出、刷新、关闭与未保存状态。
+  useEffect(() => {
+    if (!dockedInspector) return;
+    const onAction = (e: Event) => {
+      const action = (e as CustomEvent<InspectorActionPayload>).detail;
+      if (!action || typeof action !== "object") return;
+      if (action.type === "edit" && action.key) {
+        edit(action.key);
+      } else if (action.type === "export" && action.key) {
+        const target = rows.find((r) => r.key === action.key);
+        if (target) setExportTarget({ row: target, variant: action.variant });
+      } else if (action.type === "select" && action.key) {
+        setKey(action.key);
+      } else if (action.type === "close") {
+        setKey("");
+      } else if (action.type === "refresh") {
+        if (running.current) refreshPending.current = true;
+        else void run(refresh);
+      } else if (action.type === "dirty") {
+        const nextDirty = Boolean(action.dirty);
+        detailLocked.current = nextDirty;
+        setInspectorDirty(nextDirty);
+      }
+    };
+    window.addEventListener("inspector-action", onAction);
+    return () => window.removeEventListener("inspector-action", onAction);
+  }, [dockedInspector, rows]);
   // Wait for the drawer to commit and report its context before acknowledging.
   useEffect(() => {
     if (!request) return;
@@ -302,6 +358,16 @@ function App() {
   // 首次展开详情会改变列数。等双击结束再重排，避免第二击落在另一张图上。
   function selectCard(event: React.MouseEvent<HTMLElement>, id: string) {
     if ((event.target as Element).closest(".actions")) return;
+    if (dockedInspector) {
+      // 挂靠到宿主右侧栏后画廊列数不变，单击直接同步并聚焦图示详情标签（已分栏则原地刷新）。
+      focusInspectorNext.current = true;
+      if (key === id) {
+        sendInspectorSync({ key: id, version, focus: true });
+      } else {
+        setKey(id);
+      }
+      return;
+    }
     if (!event.detail || current) setKey(id);
     else pendingDetail.current = window.setTimeout(() => setKey(id), 300);
   }
@@ -533,15 +599,28 @@ function App() {
         <button
           className="icon"
           aria-label="图示详情"
-          title="图示详情"
+          title={dockedInspector ? "在右侧栏查看图示详情" : "图示详情"}
           aria-expanded={!!current}
           disabled={!available.length}
-          onClick={() => setKey(current ? "" : available[0].key)}
+          onClick={() => {
+            if (dockedInspector) {
+              const targetKey = current?.key || available[0]?.key || "";
+              if (!targetKey) return;
+              focusInspectorNext.current = true;
+              if (key === targetKey) {
+                sendInspectorSync({ key: targetKey, version, focus: true });
+              } else {
+                setKey(targetKey);
+              }
+              return;
+            }
+            setKey(current ? "" : available[0].key);
+          }}
         >
           <PanelRight />
         </button>
       </header>
-      <div inert={!!modal} className={"body " + (current ? "detail" : "")}>
+      <div inert={!!modal} className={"body " + (current && !dockedInspector ? "detail" : "")}>
         {showFilters && (
           <nav
             aria-label="筛选图示"
@@ -777,7 +856,7 @@ function App() {
             ))}
           </div>
         </main>
-        {current && (
+        {current && !dockedInspector && (
           <Drawer
             key={[
               current.key,
@@ -1027,4 +1106,178 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+function InspectorApp() {
+  const [version, setVersion] = useState(0);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [palettes, setPalettes] = useState<Palette[]>([]);
+  const [selectedKey, setSelectedKey] = useState(() => firstInspectorSync()?.key ?? "");
+  const [operation, setOperation] = useState<"refresh" | "action">();
+  const [message, setMessage] = useState("");
+  const busy = !!operation;
+  const detailLocked = useRef(false);
+  const running = useRef(false);
+  const refreshPending = useRef(false);
+  const lastMainVersion = useRef<number | undefined>(firstInspectorSync()?.version);
+
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(""), 4000);
+    return () => clearTimeout(t);
+  }, [message]);
+
+  async function refresh() {
+    refreshPending.current = false;
+    const [, snapshot] = await Promise.all([
+      ready,
+      invoke<{
+        items: Row[];
+        groups: Group[];
+        palettes: Palette[];
+        active: string;
+      }>("diagram.gallery"),
+    ]);
+    if (refreshPending.current) return;
+    setRows(snapshot.items);
+    setGroups(snapshot.groups);
+    setPalettes(snapshot.palettes);
+    setVersion((v) => v + 1);
+  }
+
+  async function run(fn: () => Promise<unknown>, msg?: string) {
+    if (running.current) return;
+    running.current = true;
+    setOperation(fn === refresh ? "refresh" : "action");
+    setMessage("");
+    let completed = false;
+    try {
+      await fn();
+      completed = true;
+      if (msg) {
+        await refresh();
+        sendInspectorAction({ type: "refresh", key: selectedKey });
+        setMessage(msg);
+      }
+    } catch (e) {
+      if (msg && !completed) await refresh().catch(() => {});
+      setMessage(String(e));
+    } finally {
+      running.current = false;
+      setOperation(undefined);
+    }
+  }
+
+  useEffect(() => {
+    void run(refresh);
+  }, []);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      if (detailLocked.current) return;
+      if (running.current) refreshPending.current = true;
+      else void run(refresh);
+    };
+    const onSync = (e: Event) => {
+      const payload = (e as CustomEvent<InspectorSyncPayload>).detail;
+      if (!payload || typeof payload !== "object") return;
+      if (typeof payload.key === "string") setSelectedKey(payload.key);
+      const versionChanged =
+        payload.version !== undefined && payload.version !== lastMainVersion.current;
+      if (payload.version !== undefined) lastMainVersion.current = payload.version;
+      if (versionChanged && !detailLocked.current) {
+        if (running.current) refreshPending.current = true;
+        else void run(refresh);
+      }
+    };
+    window.addEventListener("gallery-refresh", onRefresh);
+    window.addEventListener("inspector-sync", onSync);
+    return () => {
+      window.removeEventListener("gallery-refresh", onRefresh);
+      window.removeEventListener("inspector-sync", onSync);
+    };
+  }, []);
+
+  const current = rows.find((r) => r.key === selectedKey);
+
+  return (
+    <div className="app inspector-shell">
+      {!version && busy ? (
+        <div role="status" className="inspector-empty">
+          <LoaderCircle className="spin" />
+          <span>正在读取图示详情…</span>
+        </div>
+      ) : current ? (
+        <Drawer
+          key={[
+            current.key,
+            current.title,
+            current.tone || "",
+            current.profile || "",
+            current.track || "",
+            current.chapter,
+            current.note,
+            current.diagramType,
+            current.palette,
+          ].join("\n")}
+          row={current}
+          locked={detailLocked}
+          version={version}
+          docked
+          onDirtyChange={(dirty) =>
+            sendInspectorAction({ type: "dirty", key: current.key, dirty })
+          }
+          close={() => {
+            setSelectedKey("");
+            sendInspectorAction({ type: "close" });
+          }}
+          run={run}
+          edit={() => sendInspectorAction({ type: "edit", key: current.key })}
+          onExport={(variant) =>
+            sendInspectorAction({ type: "export", key: current.key, variant })
+          }
+          busy={busy}
+          groups={groups}
+          palettes={palettes}
+        />
+      ) : (
+        <div className="inspector-empty">
+          <Images />
+          <strong>未选中图示</strong>
+          <p>单击左侧画廊中的任意图示，即可在此查看基调、门禁诊断、变体与档案。</p>
+          {rows.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedKey(rows[0].key);
+                sendInspectorAction({ type: "select", key: rows[0].key });
+              }}
+            >
+              查看第一张图示
+            </button>
+          )}
+        </div>
+      )}
+      {(operation === "action" || message) && (
+        <div className="toast" role="status">
+          {busy ? (
+            <>
+              <LoaderCircle className="spin" />
+              正在处理…
+            </>
+          ) : (
+            <>
+              {message}
+              <button aria-label="关闭提示" onClick={() => setMessage("")}>
+                <X />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  isInspectorPanel ? <InspectorApp /> : <App />,
+);

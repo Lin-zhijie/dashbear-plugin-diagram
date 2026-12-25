@@ -70,7 +70,7 @@ test("SDK 实例、唯一引导工具及 L2 字符上限", async (t) => {
     );
     assert.ok(guide.philosophy.length <= 2500);
     assert.ok(JSON.stringify(guide.entryIndex).length <= 2000);
-    assert.equal(guide.entryIndex.length, 9);
+    assert.equal(guide.entryIndex.length, 10);
     for (const row of guide.entryIndex)
       assert.deepEqual(Object.keys(row), [
         "id",

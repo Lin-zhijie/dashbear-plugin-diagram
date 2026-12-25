@@ -13,7 +13,14 @@ export type PrimitiveName =
   | "bitmapGrid"
   | "stepBadge"
   | "ratioBar"
-  | "lockBadge";
+  | "lockBadge"
+  | "photo-slot"
+  | "image-embed-frame"
+  | "vertical-spine-banner"
+  | "semantic-feature-rail";
+
+export const DEMO_PLACEHOLDER_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAIAAABj86gYAAAAhklEQVR4nGOYsngHTRHDlMU7Tl99CEcfv/6kECGbhsUCCu1AMwpqAVY5Co2GCKJYQIkduDSiW0CGNfgVY7eASGuIcQc+C/AbQaQvCViA1SySApAoC/DYQVAjsRZgtYMYXYMgiLAaR7wdA5dMiXQjQWVYLCAjJvFooWNhR5USG9MQelU4NEUA2U+Rr8MIx1QAAAAASUVORK5CYII=";
 
 export interface PrimitiveBounds {
   x: number;
@@ -1066,6 +1073,233 @@ export function buildLockBadge(
   };
 }
 
+/** 14. 规范实物实拍替换槽（虚线冷灰蓝相框，适配科技部令第 24 号不造假原则） */
+export function buildPhotoSlot(
+  id: string,
+  theme: ThemeSpec,
+  params: Record<string, unknown> = {},
+): PrimitiveOutput {
+  const parent = str(params.parent, "1");
+  const x = num(params.x, 40);
+  const y = num(params.y, 40);
+  const width = num(params.width, 220);
+  const height = num(params.height, 132);
+  const label = str(
+    params.label,
+    "【待替换实拍】\n参研实物/平台",
+  );
+  const style = [
+    "dashbearKind=photoSlot",
+    "rounded=0",
+    "dashed=1",
+    "dashPattern=6 4",
+    "whiteSpace=wrap",
+    "align=center",
+    "verticalAlign=middle",
+    `fillColor=${theme.tokens.surfaceAlt}`,
+    `strokeColor=${theme.tokens.borderMuted}`,
+    "strokeWidth=1.4",
+    `fontColor=${theme.tokens.textMuted}`,
+    fontStyle(theme, theme.defaults.subFontSize, true),
+  ].join(";");
+
+  return {
+    id,
+    primitive: "photo-slot",
+    cells: [cellVertex(id, parent, label, style, x, y, width, height)],
+    bounds: { x, y, width, height },
+  };
+}
+
+/** 15. 内嵌高清图元画框（示范无分号 image=data:image/png,<base64> 语法） */
+export function buildImageEmbedFrame(
+  id: string,
+  theme: ThemeSpec,
+  params: Record<string, unknown> = {},
+): PrimitiveOutput {
+  const parent = str(params.parent, "1");
+  const x = num(params.x, 40);
+  const y = num(params.y, 40);
+  const width = num(params.width, 220);
+  const height = num(params.height, 152);
+  const caption = str(params.label ?? params.caption, "(a) 原图示意 · 来源注明");
+  const rawImage = str(
+    params.image,
+    `data:image/png,${DEMO_PLACEHOLDER_PNG_BASE64}`,
+  );
+  const pad = 8;
+  const captionH = caption ? 28 : 0;
+  const imgW = Math.max(24, width - pad * 2);
+  const imgH = Math.max(24, height - pad * 2 - captionH);
+
+  const cells: string[] = [];
+  const frameStyle = [
+    "container=1",
+    "collapsible=0",
+    "recursiveResize=0",
+    "dashbearKind=imageEmbedFrame",
+    "rounded=0",
+    `fillColor=${theme.tokens.surface}`,
+    `strokeColor=${theme.tokens.border}`,
+    "strokeWidth=1.2",
+  ].join(";");
+  cells.push(cellVertex(id, parent, "", frameStyle, x, y, width, height));
+
+  const imgStyle = [
+    "shape=image",
+    "dashbearKind=imageAnchor",
+    "imageAspect=1",
+    "aspect=fixed",
+    "verticalLabelPosition=bottom",
+    "verticalAlign=top",
+    "strokeColor=none",
+    "fillColor=none",
+    `image=${rawImage}`,
+  ].join(";");
+  cells.push(cellVertex(`${id}-img`, id, "", imgStyle, pad, pad, imgW, imgH));
+
+  if (caption) {
+    const capStyle = [
+      "dashbearKind=imageFrameLabel",
+      "rounded=0",
+      "whiteSpace=wrap",
+      "align=center",
+      "verticalAlign=middle",
+      `fillColor=${theme.tokens.surfaceAlt}`,
+      `strokeColor=${theme.tokens.borderMuted}`,
+      "strokeWidth=0.6",
+      `fontColor=${theme.tokens.text}`,
+      fontStyle(theme, theme.defaults.subFontSize, true),
+    ].join(";");
+    cells.push(
+      cellVertex(
+        `${id}-cap`,
+        id,
+        caption,
+        capStyle,
+        0,
+        height - captionH,
+        width,
+        captionH,
+      ),
+    );
+  }
+
+  return {
+    id,
+    primitive: "image-embed-frame",
+    cells,
+    bounds: { x, y, width, height },
+  };
+}
+
+/** 16. 左侧通高竖排总标题栏（展厅展板标杆元素） */
+export function buildVerticalSpineBanner(
+  id: string,
+  theme: ThemeSpec,
+  params: Record<string, unknown> = {},
+): PrimitiveOutput {
+  const parent = str(params.parent, "1");
+  const x = num(params.x, 16);
+  const y = num(params.y, 20);
+  const width = num(params.width, 44);
+  const height = num(params.height, 360);
+  const label = str(params.label, "总体技术架构");
+  const role = str(params.colorRole, "primary");
+  const fill = str(params.fillColor, roleColor(theme, role, false));
+  const style = [
+    "dashbearKind=verticalSpineBanner",
+    "rounded=0",
+    "horizontal=0",
+    "whiteSpace=wrap",
+    "align=center",
+    "verticalAlign=middle",
+    `fillColor=${fill}`,
+    `strokeColor=${fill}`,
+    "strokeWidth=1.5",
+    "fontColor=#FFFFFF",
+    fontStyle(theme, theme.defaults.titleFontSize, true),
+  ].join(";");
+
+  return {
+    id,
+    primitive: "vertical-spine-banner",
+    cells: [cellVertex(id, parent, label, style, x, y, width, height)],
+    bounds: { x, y, width, height },
+  };
+}
+
+/** 17. 右侧对齐各层的语义价值护航标签列 */
+export function buildSemanticFeatureRail(
+  id: string,
+  theme: ThemeSpec,
+  params: Record<string, unknown> = {},
+): PrimitiveOutput {
+  const parent = str(params.parent, "1");
+  const x = num(params.x, 660);
+  const y = num(params.y, 20);
+  const width = num(params.width, 80);
+  const items = Array.isArray(params.items)
+    ? params.items.map(String).filter(Boolean)
+    : ["高吞吐", "低尾延", "强隔离", "可演进"];
+  const gap = Math.max(0, num(params.gap, 12));
+  const totalHeight = num(params.height, 360);
+  const itemHeight =
+    params.itemHeight !== undefined
+      ? num(params.itemHeight, 60)
+      : Math.max(
+          28,
+          Math.floor((totalHeight - gap * Math.max(0, items.length - 1)) / Math.max(1, items.length)),
+        );
+  const actualH =
+    items.length * itemHeight + Math.max(0, items.length - 1) * gap;
+
+  const cells: string[] = [];
+  const groupStyle = [
+    "container=1",
+    "collapsible=0",
+    "recursiveResize=0",
+    "dashbearKind=semanticFeatureRail",
+    "fillColor=none",
+    "strokeColor=none",
+  ].join(";");
+  cells.push(cellVertex(id, parent, "", groupStyle, x, y, width, actualH));
+
+  items.forEach((text, idx) => {
+    const tagStyle = [
+      "dashbearKind=semanticRailTag",
+      "rounded=0",
+      "whiteSpace=wrap",
+      "align=center",
+      "verticalAlign=middle",
+      `fillColor=${theme.tokens.tagFill}`,
+      `strokeColor=${theme.tokens.primary}`,
+      "strokeWidth=1.2",
+      `fontColor=${theme.tokens.tagText}`,
+      fontStyle(theme, theme.defaults.subFontSize, true),
+    ].join(";");
+    cells.push(
+      cellVertex(
+        `${id}-t-${idx}`,
+        id,
+        text,
+        tagStyle,
+        0,
+        idx * (itemHeight + gap),
+        width,
+        itemHeight,
+      ),
+    );
+  });
+
+  return {
+    id,
+    primitive: "semantic-feature-rail",
+    cells,
+    bounds: { x, y, width, height: actualH },
+  };
+}
+
 export const PRIMITIVE_CATALOG: PrimitiveDescriptor[] = [
   {
     name: "blockArrow",
@@ -1158,6 +1392,34 @@ export const PRIMITIVE_CATALOG: PrimitiveDescriptor[] = [
     description: "并发锁域/同步边界标注带（对标 Dorado），标明原子与临界区边界。",
     defaultParams: { width: 144, height: 26, lockType: "atomic" },
   },
+  {
+    name: "photo-slot",
+    title: "实物实拍替换槽",
+    category: "annotation",
+    description: "虚线冷灰蓝实拍占位框（适配科技部令第 24 号不造假原则）。",
+    defaultParams: { width: 220, height: 132, label: "【待替换实拍】\n参研实物/平台" },
+  },
+  {
+    name: "image-embed-frame",
+    title: "内嵌高清图元画框",
+    category: "annotation",
+    description: "示范无分号 image=data:image/png,<base64> 语法与白底无变形图框。",
+    defaultParams: { width: 220, height: 152, label: "(a) 原图示意 · 来源注明" },
+  },
+  {
+    name: "vertical-spine-banner",
+    title: "左通高竖排总标题栏",
+    category: "structure",
+    description: "展厅级四层展板左侧通高竖排标题栏（horizontal=0）。",
+    defaultParams: { width: 44, height: 360, label: "总体技术架构" },
+  },
+  {
+    name: "semantic-feature-rail",
+    title: "右侧语义护航标签列",
+    category: "annotation",
+    description: "对齐各技术层的右侧竖列价值特性标签。",
+    defaultParams: { width: 80, height: 360, items: ["高吞吐", "低尾延", "强隔离", "可演进"] },
+  },
 ];
 
 const BUILDERS: Record<
@@ -1177,6 +1439,10 @@ const BUILDERS: Record<
   stepBadge: buildStepBadge,
   ratioBar: buildRatioBar,
   lockBadge: buildLockBadge,
+  "photo-slot": buildPhotoSlot,
+  "image-embed-frame": buildImageEmbedFrame,
+  "vertical-spine-banner": buildVerticalSpineBanner,
+  "semantic-feature-rail": buildSemanticFeatureRail,
 };
 
 export function listPrimitives(): PrimitiveDescriptor[] {

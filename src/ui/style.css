@@ -596,6 +596,51 @@ article .actions svg {
   flex-direction: column;
   min-width: 0;
 }
+.drawer.is-docked {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border-left: 0;
+  background: var(--bg);
+}
+.drawer.is-docked .drawer-head {
+  padding: 8px 12px;
+  font-size: 13px;
+  background: var(--bg);
+}
+.drawer.is-docked .drawer-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.inspector-shell {
+  background: var(--bg);
+}
+.inspector-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 28px 20px;
+  color: var(--muted);
+}
+.inspector-empty svg {
+  width: 24px;
+  height: 24px;
+  opacity: 0.6;
+}
+.inspector-empty strong {
+  font-size: 13.5px;
+  color: var(--fg);
+}
+.inspector-empty p {
+  max-width: 240px;
+  line-height: 1.5;
+}
 .drawer-head {
   padding: 10px 13px;
   gap: 5px;

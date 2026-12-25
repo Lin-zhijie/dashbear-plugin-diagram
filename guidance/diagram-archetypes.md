@@ -1,4 +1,4 @@
-# 构型选型、10 套骨架模板与声明式 IR 编译蓝图
+# 构型选型、13 套骨架模板与声明式 IR 编译蓝图
 
 **核心禁令：不要从零开始心算像素坐标、手拼几百行原始 `<mxCell>`！**
 LLM 擅长拓扑语义与审美构思，不擅长二维几何避障。选定 `tone`、`profile` 与 `track` 后，请按以下**路径决策树**选对脚手架，让第一版草图就能干净成型、一次过门禁。
@@ -19,7 +19,7 @@ LLM 擅长拓扑语义与审美构思，不擅长二维几何避障。选定 `to
 
 ---
 
-## 二、8 大图类 Profile → 10 套 `template init` 骨架选型表
+## 二、10 大图类 Profile → 13 套 `template init` 骨架选型表
 
 *(实际调用前建议跑一次 `dashbear-diagram template list --json` 核对当前注册模板 ID)*
 
@@ -30,9 +30,11 @@ LLM 擅长拓扑语义与审美构思，不擅长二维几何避障。选定 `to
 | **`microarch`** | 芯片/硬件数据通路、总线与片上阵列长什么样？ | `hardware-bus-microarch` / `data-plane-pipeline` | `paper-arch` / `topconf-mono-accent` | 芯片实线域 + 中央宽 `systemBus` + `microGrid`/`slotQueue`/`bitmapGrid`/`muxTrapezoid` |
 | **`mechanism`** | 核心协议/机制为什么有效？本文增量在哪？ | `protocol-feedback-loop` | `topconf-mono-accent` / `paper-arch` | 左右对称端域 + `ringBuffer`/`bitmapGrid` + `stepBadge` ①–⑨ + 双线型前向/反馈闭环 |
 | **`timeline`** | 多硬件资源如何并行重叠、或阶段如何演进？ | `concurrent-timeline-gantt` | `paper-arch` / `journal-soft` | 顶部周期标尺 + 三条真嵌套并发泳道 + 错峰执行条 + `lockBadge` 原子同步栅栏 |
-| **`roadmap`** | 科学问题如何推导到课题分解与技术路线？ | `problem-driven-roadmap` / `task-decomposition-graph` | `proposal-clean` | 左侧 `driverBand` 或左上 `floatingTag` + 白底锐角黑框 + 粗空心 `blockArrow` |
+| **`roadmap`** | 科学问题如何推导到课题分解与技术路线？ | `problem-driven-roadmap` / `task-decomposition-graph` / `sandwich-problem-content-output` | `proposal-solemn` / `proposal-clean` | 左侧 `driverBand` 或左上 `floatingTag` + 白底锐角黑框 + 粗空心箭；或顶暖金难点→中深蓝互馈→底淡绿产出三明治 |
 | **`comparison`** | 相对基线改了哪一小块、带来多大定量收益？ | `baseline-vs-delta` | `topconf-mono-accent` / `flow-minimal` | 左右严格镜像双区 + 全灰基线衬托单一珊瑚红创新差量模块与演进箭头 |
 | **`model`** | 张量/特征如何经算子变换、维度如何演化？ | `neural-tensor-model` | `flow-minimal` / `journal-soft` | 张量符号维度短标 + 注意力 `microGrid` 矩阵 + 残差加号算子 + 清晰主路径 |
+| **`exhibition-board`** | 国家重大工程如何立体展示“逻辑→硬件→实景”展厅总图？ | `exhibition-four-tier` | `proposal-solemn` | `vertical-spine-banner` + `semantic-feature-rail` + 四层逻辑/硬件/实拍槽/3D 概念示意混排 |
+| **`survey-mosaic`** | 如何用真实论文原图与官图拼盘扎实地呈现国内外现状或研究基础？ | `survey-6grid-mosaic` | `proposal-solemn` | 细黑框 `2×3` 多宫格（`image-embed-frame` + `photo-slot`）+ 底部瓶颈收束栏 |
 
 > **多方案平行构图原则**：复杂核心图（如全文总架构图）不要用“换套颜色”冒充新方案，而应基于不同论证视角（例如 `layered-system-stack` vs `data-plane-pipeline`）各出一版，用 `dashbear-diagram variant add` 并列对照择优。
 

@@ -3,6 +3,27 @@ const params = new URLSearchParams(location.search);
 const instanceId = params.get("instanceId");
 export const embedded =
   params.get("mode") === "embedded" && !!instanceId && parent !== window;
+export const isInspectorPanel = embedded && params.get("panel") === "inspector";
+let hostInspectorEnabled = false;
+export function hasHostInspector() {
+  return hostInspectorEnabled;
+}
+export type InspectorSyncPayload = {
+  key: string;
+  version?: number;
+  focus?: boolean;
+};
+export type InspectorActionPayload =
+  | { type: "edit"; key: string }
+  | { type: "export"; key: string; variant?: string }
+  | { type: "select"; key: string }
+  | { type: "close" }
+  | { type: "refresh"; key?: string }
+  | { type: "dirty"; key: string; dirty: boolean };
+let latestInspectorSync: InspectorSyncPayload | undefined;
+export function firstInspectorSync() {
+  return latestInspectorSync;
+}
 // iframe 不继承父页 CSS 变量，首帧使用 URL 主题，之后跟随已校验宿主的事件。
 function applyTheme({ theme, accent }: { theme?: string; accent?: string }) {
   if (theme === "light" || theme === "dark")
@@ -56,6 +77,14 @@ const post = (msg: object) =>
     { protocol, instanceId, ...msg },
     hostOrigin && hostOrigin !== "null" ? hostOrigin : "*",
   );
+export function sendInspectorSync(payload: InspectorSyncPayload) {
+  if (!embedded || !hostOrigin) return;
+  post({ type: "event", event: "inspector-sync", payload });
+}
+export function sendInspectorAction(payload: InspectorActionPayload) {
+  if (!embedded || !hostOrigin) return;
+  post({ type: "event", event: "inspector-action", payload });
+}
 let previousContext: string | undefined;
 export function reportPage(
   row: (Pick<Row, "title" | "key"> & Partial<Row>) | null,
@@ -112,6 +141,7 @@ export const ready = embedded
           applyTheme(d.payload ?? {});
         if (d.type === "init") {
           hostOrigin = e.origin;
+          hostInspectorEnabled = Boolean(d.payload?.hostInspector);
           base = d.payload.assetUrlBase + "items/";
           title = d.payload.scope.displayName;
           resolve(title);
@@ -122,7 +152,17 @@ export const ready = embedded
           else task?.fail(Error(d.error?.message ?? "宿主调用失败"));
         } else if (d.type === "event" && d.event === "refresh")
           window.dispatchEvent(new Event("gallery-refresh"));
-        else if (
+        else if (d.type === "event" && d.event === "inspector-sync") {
+          const syncPayload = (d.payload ?? { key: "" }) as InspectorSyncPayload;
+          latestInspectorSync = syncPayload;
+          window.dispatchEvent(
+            new CustomEvent("inspector-sync", { detail: syncPayload }),
+          );
+        } else if (d.type === "event" && d.event === "inspector-action") {
+          window.dispatchEvent(
+            new CustomEvent("inspector-action", { detail: d.payload ?? {} }),
+          );
+        } else if (
           hostOrigin &&
           d.type === "event" &&
           d.event === "open-object"
@@ -213,6 +253,8 @@ export const profileLabels: Record<string, string> = {
   roadmap: "技术路线与分解 (roadmap)",
   comparison: "基线对照与差量 (comparison)",
   model: "神经网络模型 (model)",
+  "exhibition-board": "展厅实景混排展板 (exhibition-board)",
+  "survey-mosaic": "现状原图多宫格拼盘 (survey-mosaic)",
 };
 export const profileShortLabels: Record<string, string> = {
   flowchart: "流程图",
@@ -223,6 +265,8 @@ export const profileShortLabels: Record<string, string> = {
   roadmap: "技术路线",
   comparison: "基线对照",
   model: "模型张量",
+  "exhibition-board": "展厅展板",
+  "survey-mosaic": "现状拼盘",
 };
 export const trackLabels: Record<string, string> = {
   "proposal-clean": "申报书朴素",
@@ -238,6 +282,8 @@ export const profileToDiagramType: Record<string, string> = {
   roadmap: "architecture",
   comparison: "comparison",
   model: "mechanism",
+  "exhibition-board": "architecture",
+  "survey-mosaic": "comparison",
 };
 export type ThemeTokens = {
   canvas: string;

@@ -13,6 +13,8 @@ function guideForIssue(issue: CheckIssue): string {
     case "dangling-edge":
     case "missing-geometry":
       return "drawio-xml-craft";
+    case "invalid-data-uri-semicolon":
+      return "exhibition-and-real-assets";
     case "prose-wall":
     case "node-text-too-long":
     case "text-density-high":

@@ -9,9 +9,9 @@ import { buildResearchLibraryXml } from "../dist/core/stencils.js";
 import { checkXml, parseXml, PROFILES } from "../dist/core/diagram-check.js";
 import { setup } from "./fixtures.mjs";
 
-test("10 套科研骨架模板完整覆盖 8 大精细 Profile，且 100% 原生通过新版 check --strict (gate=pass)", () => {
+test("13 套科研骨架模板完整覆盖 10 大精细 Profile，且 100% 原生通过新版 check --strict (gate=pass)", () => {
   const templates = listTemplates();
-  assert.ok(templates.length >= 8);
+  assert.equal(templates.length, 13);
   const coveredProfiles = new Set(templates.map((t) => t.profile));
   for (const profile of PROFILES) {
     assert.ok(coveredProfiles.has(profile), `缺少覆盖 profile=${profile} 的模板`);
@@ -34,6 +34,18 @@ test("10 套科研骨架模板完整覆盖 8 大精细 Profile，且 100% 原生
     assert.equal(res.summary.trueOverlapCount, 0);
     assert.equal(res.pages[0].dangling.length, 0);
     assert.equal(res.pages[0].offPalette.length, 0);
+    if (
+      [
+        "exhibition-four-tier",
+        "survey-6grid-mosaic",
+        "sandwich-problem-content-output",
+      ].includes(tpl.id)
+    ) {
+      assert.ok(
+        res.summary.effectiveMinFontPt >= 8,
+        `${tpl.id} 缩印字号应 ≥8.0pt，实际 ${res.summary.effectiveMinFontPt}pt`,
+      );
+    }
   }
 
   // 重点研发严肃主题回归：两套申报书骨架在 160mm 通栏下 0 error 0 warn (等效字号 ≥8pt)
@@ -56,27 +68,40 @@ test("10 套科研骨架模板完整覆盖 8 大精细 Profile，且 100% 原生
   }
 });
 
-test("13 种科研软装原语与 draw.io 侧栏元件库 XML 均可解析且合规", () => {
+test("17 种科研软装原语与 draw.io 侧栏元件库 XML 均可解析且合规", () => {
   const primitives = listPrimitives();
-  assert.equal(primitives.length, 13);
+  assert.equal(primitives.length, 17);
+  for (const name of [
+    "photo-slot",
+    "image-embed-frame",
+    "vertical-spine-banner",
+    "semantic-feature-rail",
+  ]) {
+    assert.ok(primitives.some((p) => p.name === name), `缺少新原语 ${name}`);
+  }
   for (const prim of primitives) {
-    const out = emitPrimitive({ name: prim.name, theme: "paper-arch" });
+    const out = emitPrimitive({ name: prim.name, theme: "proposal-solemn" });
     assert.ok(out.cellCount >= 1);
     const pages = parseXml(out.xml);
     assert.equal(pages.length, 1);
-    const res = checkXml(out.xml, "paper-arch");
+    const res = checkXml(out.xml, "proposal-solemn");
     assert.equal(
       res.summary.errors,
       0,
       `原语 ${prim.name} 体检有错: ${JSON.stringify(res.issues)}`,
     );
     assert.deepEqual(res.pages[0].offPalette, []);
+    if (prim.name === "image-embed-frame") {
+      assert.match(out.fragment, /image=data:image\/png,[A-Za-z0-9+/=]+/);
+      assert.ok(!/;base64,/i.test(out.fragment));
+      assert.equal(res.pages[0].imageNodeCount, 1);
+    }
   }
 
   const libXml = buildResearchLibraryXml("paper-arch");
   assert.match(libXml, /^<mxlibrary>\[.*\]<\/mxlibrary>\n?$/s);
   const entries = JSON.parse(libXml.replace(/^<mxlibrary>|<\/mxlibrary>\s*$/g, ""));
-  assert.equal(entries.length, 13);
+  assert.equal(entries.length, 17);
   for (const e of entries) {
     assert.ok(e.w > 0 && e.h > 0 && e.title && e.xml.includes("<mxGraphModel>"));
   }

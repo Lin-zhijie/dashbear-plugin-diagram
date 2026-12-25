@@ -13,14 +13,18 @@ import {
   buildDomainZone,
   buildDriverBand,
   buildFloatingTag,
+  buildImageEmbedFrame,
   buildLockBadge,
   buildMicroGrid,
   buildMuxTrapezoid,
+  buildPhotoSlot,
   buildRatioBar,
   buildRingBuffer,
+  buildSemanticFeatureRail,
   buildSlotQueue,
   buildStepBadge,
   buildSystemBus,
+  buildVerticalSpineBanner,
   escapeXml,
   wrapMxGraphModel,
 } from "./primitives.js";
@@ -35,7 +39,10 @@ export type TemplateId =
   | "protocol-feedback-loop"
   | "baseline-vs-delta"
   | "concurrent-timeline-gantt"
-  | "neural-tensor-model";
+  | "neural-tensor-model"
+  | "exhibition-four-tier"
+  | "survey-6grid-mosaic"
+  | "sandwich-problem-content-output";
 
 export interface TemplateDescriptor {
   id: TemplateId;
@@ -287,6 +294,36 @@ export const TEMPLATES: TemplateDescriptor[] = [
     theme: "flow-minimal",
     defaultTone: "顶会极简张量流模型图，符号维度标注加微阵列注意力矩阵零散文。",
     description: "覆盖 model 图类：极短维度符号节点、注意力微网格矩阵、残差加号算子与清晰主路径。",
+  },
+  {
+    id: "exhibition-four-tier",
+    name: "展厅级四层实景与硬件混排总图",
+    profile: "exhibition-board",
+    diagramType: "architecture",
+    track: "proposal-clean",
+    theme: "proposal-solemn",
+    defaultTone: "重点研发严肃展厅展板，左深蓝通高竖标配右护航竖签，逻辑/硬件/3D全景四层混排。",
+    description: "对标真实重点研发 most-ref-07/11：左通高竖标题 + 右语义护航竖标 + 逻辑层 + 硬件实体槽 + 3D 概念全景示意。",
+  },
+  {
+    id: "survey-6grid-mosaic",
+    name: "国内外现状 2×3 多宫格拼盘图",
+    profile: "survey-mosaic",
+    diagramType: "comparison",
+    track: "proposal-clean",
+    theme: "proposal-solemn",
+    defaultTone: "规整细黑框 2×3 现状拼盘，混排顶会原图框与实拍替换槽，底部收束共性瓶颈。",
+    description: "对标真实重点研发 most-ref-01/02/12：规整 2×3 原图拼盘（含无分号内嵌图框与实拍替换槽）+ 底部瓶颈收束栏。",
+  },
+  {
+    id: "sandwich-problem-content-output",
+    name: "难点→研究内容互馈→成果产出三明治图",
+    profile: "roadmap",
+    diagramType: "architecture",
+    track: "proposal-clean",
+    theme: "proposal-solemn",
+    defaultTone: "档案级三明治分层关系图，暖金难点驱动深蓝研究内容双向互馈，收束淡绿成果产出。",
+    description: "复刻真实重点研发 most-ref-03：顶暖金难点层 + 中官方深蓝研究内容双向互馈 + 底淡绿成果产出。",
   },
 ];
 
@@ -1076,6 +1113,312 @@ function buildTemplateCells(
         }),
       );
       return { cells, width: 760, height: 312 };
+    }
+
+    case "exhibition-four-tier": {
+      cells.push(
+        ...buildVerticalSpineBanner("ex-spine", theme, {
+          x: 16,
+          y: 20,
+          width: 44,
+          height: 440,
+          label: title || "总体技术架构",
+        }).cells,
+      );
+
+      const zApp = buildDomainZone("ex-l1", theme, {
+        x: 72,
+        y: 20,
+        width: 580,
+        height: 92,
+        label: "应用与协同调度层",
+        dashed: false,
+        fillColor: theme.tokens.surfaceAlt,
+        strokeColor: theme.tokens.border,
+      });
+      const zCtl = buildDomainZone("ex-l2", theme, {
+        x: 72,
+        y: 124,
+        width: 580,
+        height: 92,
+        label: "协议与控制逻辑层",
+        dashed: false,
+        fillColor: theme.tokens.surfaceAlt,
+        strokeColor: theme.tokens.border,
+      });
+      const zHw = buildDomainZone("ex-l3", theme, {
+        x: 72,
+        y: 228,
+        width: 580,
+        height: 118,
+        label: "硬件实体与测试带",
+        dashed: true,
+        fillColor: theme.tokens.surface,
+        strokeColor: theme.tokens.borderMuted,
+      });
+      const zScene = buildDomainZone("ex-l4", theme, {
+        x: 72,
+        y: 358,
+        width: 580,
+        height: 102,
+        label: "系统全景底座（3D 概念示意）",
+        dashed: true,
+        fillColor: theme.tokens.surface,
+        strokeColor: theme.tokens.borderMuted,
+      });
+      cells.push(...zApp.cells, ...zCtl.cells, ...zHw.cells, ...zScene.cells);
+
+      cells.push(
+        box("ex-a1", "ex-l1", "集合通信调度", 20, 38, 168, 40, theme, { bold: true }),
+        box("ex-a2", "ex-l1", "多租户隔离面", 206, 38, 168, 40, theme, { bold: true }),
+        box("ex-a3", "ex-l1", "故障快速恢复", 392, 38, 168, 40, theme, { bold: true }),
+        box("ex-c1", "ex-l2", "轻量化传输栈", 20, 38, 168, 40, theme, {
+          fill: theme.tokens.secondaryTint,
+          stroke: theme.tokens.secondary,
+          bold: true,
+        }),
+        box("ex-c2", "ex-l2", "拥塞控制闭环", 206, 38, 168, 40, theme, {
+          fill: theme.tokens.secondaryTint,
+          stroke: theme.tokens.secondary,
+          bold: true,
+        }),
+        box("ex-c3", "ex-l2", "多路径动态喷洒", 392, 38, 168, 40, theme, {
+          fill: theme.tokens.secondaryTint,
+          stroke: theme.tokens.secondary,
+          bold: true,
+        }),
+        ...buildImageEmbedFrame("ex-img-hw", theme, {
+          parent: "ex-l3",
+          x: 20,
+          y: 32,
+          width: 262,
+          height: 76,
+          label: "公开硬件参考 · 来源注明",
+        }).cells,
+        ...buildPhotoSlot("ex-slot-hw", theme, {
+          parent: "ex-l3",
+          x: 298,
+          y: 32,
+          width: 262,
+          height: 76,
+          label: "【待替换实拍】\n参研板卡实物",
+        }).cells,
+        ...buildImageEmbedFrame("ex-img-scene", theme, {
+          parent: "ex-l4",
+          x: 20,
+          y: 30,
+          width: 540,
+          height: 62,
+          label: "集群互连全景 · 概念示意（非实拍）",
+        }).cells,
+      );
+
+      cells.push(
+        ...buildSemanticFeatureRail("ex-rail", theme, {
+          x: 664,
+          y: 20,
+          width: 80,
+          height: 440,
+          gap: 12,
+          items: ["高吞吐", "低尾延", "强隔离", "可演进"],
+        }).cells,
+      );
+      return { cells, width: 760, height: 484 };
+    }
+
+    case "survey-6grid-mosaic": {
+      const cols = 3;
+      const tileW = 228;
+      const tileH = 152;
+      const gapX = 14;
+      const gapY = 14;
+      const startX = 24;
+      const startY = 20;
+      const labels = [
+        "(a) 代表方案 A · 论文原图",
+        "(b) 代表方案 B · 论文原图",
+        "(c) 公开产品 C · 官图注明",
+        "(d) 代表协议 D · 架构裁剪",
+        "(e) 评测基准 E · 数据示意",
+      ];
+      for (let i = 0; i < 6; i++) {
+        const r = Math.floor(i / cols);
+        const c = i % cols;
+        const tx = startX + c * (tileW + gapX);
+        const ty = startY + r * (tileH + gapY);
+        if (i < 5) {
+          cells.push(
+            ...buildImageEmbedFrame(`sv-f-${i}`, theme, {
+              x: tx,
+              y: ty,
+              width: tileW,
+              height: tileH,
+              label: labels[i],
+            }).cells,
+          );
+        } else {
+          cells.push(
+            ...buildPhotoSlot("sv-slot-5", theme, {
+              x: tx,
+              y: ty,
+              width: tileW,
+              height: tileH,
+              label: "(f) 【待替换实拍】\n自有测试平台证据",
+            }).cells,
+          );
+        }
+      }
+      const totalW = cols * tileW + (cols - 1) * gapX;
+      cells.push(
+        box(
+          "sv-summary",
+          "1",
+          title || "共性瓶颈：状态墙 · 尾延抖动 · 缺协同",
+          startX,
+          startY + 2 * tileH + gapY + 18,
+          totalW,
+          44,
+          theme,
+          {
+            fill: theme.tokens.surfaceAlt,
+            stroke: theme.tokens.border,
+            bold: true,
+            fontSize: theme.defaults.nodeFontSize,
+            rounded: 0,
+          },
+        ),
+      );
+      return { cells, width: 760, height: 424 };
+    }
+
+    case "sandwich-problem-content-output": {
+      const zProb = buildDomainZone("sw-prob", theme, {
+        x: 24,
+        y: 20,
+        width: 712,
+        height: 100,
+        label: "核心问题与技术难点",
+        dashed: false,
+        fillColor: "#FEF3C7",
+        strokeColor: "#B45309",
+      });
+      const zCont = buildDomainZone("sw-cont", theme, {
+        x: 24,
+        y: 158,
+        width: 712,
+        height: 112,
+        label: title ? `${title} · 研究内容互馈` : "核心研究内容（双向互馈闭环）",
+        dashed: false,
+        fillColor: "#EFF6FF",
+        strokeColor: "#1D4ED8",
+      });
+      const zOut = buildDomainZone("sw-out", theme, {
+        x: 24,
+        y: 308,
+        width: 712,
+        height: 96,
+        label: "预期成果与工程产出",
+        dashed: false,
+        fillColor: "#ECFDF5",
+        strokeColor: "#166534",
+      });
+      cells.push(...zProb.cells, ...zCont.cells, ...zOut.cells);
+
+      cells.push(
+        box("sp-1", "sw-prob", "高密状态墙", 24, 40, 196, 44, theme, {
+          fill: "#FFFFFF",
+          stroke: "#B45309",
+          bold: true,
+          rounded: 0,
+        }),
+        box("sp-2", "sw-prob", "微突发拥塞", 258, 40, 196, 44, theme, {
+          fill: "#FFFFFF",
+          stroke: "#B45309",
+          bold: true,
+          rounded: 0,
+        }),
+        box("sp-3", "sw-prob", "长距抖动大", 492, 40, 196, 44, theme, {
+          fill: "#FFFFFF",
+          stroke: "#B45309",
+          bold: true,
+          rounded: 0,
+        }),
+        box("sc-1", "sw-cont", "紧凑状态模型", 24, 46, 188, 48, theme, {
+          fill: "#FFFFFF",
+          stroke: "#1D4ED8",
+          bold: true,
+          rounded: 0,
+        }),
+        box("sc-2", "sw-cont", "硬件加速流水", 262, 46, 188, 48, theme, {
+          fill: "#FFFFFF",
+          stroke: "#1D4ED8",
+          bold: true,
+          rounded: 0,
+        }),
+        box("sc-3", "sw-cont", "协同拥塞控制", 500, 46, 188, 48, theme, {
+          fill: "#FFFFFF",
+          stroke: "#1D4ED8",
+          bold: true,
+          rounded: 0,
+        }),
+        box("so-1", "sw-out", "原型板卡芯片", 24, 38, 196, 44, theme, {
+          fill: "#FFFFFF",
+          stroke: "#166534",
+          bold: true,
+          rounded: 0,
+        }),
+        box("so-2", "sw-out", "开源协议栈", 258, 38, 196, 44, theme, {
+          fill: "#FFFFFF",
+          stroke: "#166534",
+          bold: true,
+          rounded: 0,
+        }),
+        box("so-3", "sw-out", "集群实测报告", 492, 38, 196, 44, theme, {
+          fill: "#FFFFFF",
+          stroke: "#166534",
+          bold: true,
+          rounded: 0,
+        }),
+      );
+
+      cells.push(
+        edge("sw-bi-1", "sc-1", "sc-2", theme, {
+          stroke: "#1D4ED8",
+          width: 2,
+          bidirectional: true,
+          label: "互馈",
+        }),
+        edge("sw-bi-2", "sc-2", "sc-3", theme, {
+          stroke: "#1D4ED8",
+          width: 2,
+          bidirectional: true,
+          label: "支撑",
+        }),
+      );
+
+      for (const [idx, ax] of [146, 380, 614].entries()) {
+        cells.push(
+          ...buildBlockArrow(`sw-dn1-${idx}`, theme, {
+            x: ax,
+            y: 122,
+            length: 34,
+            direction: "down",
+            hollow: true,
+            strokeColor: "#B45309",
+            fillColor: "#FFFFFF",
+          }).cells,
+          ...buildBlockArrow(`sw-dn2-${idx}`, theme, {
+            x: ax,
+            y: 272,
+            length: 34,
+            direction: "down",
+            hollow: true,
+            strokeColor: "#166534",
+            fillColor: "#FFFFFF",
+          }).cells,
+        );
+      }
+      return { cells, width: 760, height: 428 };
     }
   }
 }
