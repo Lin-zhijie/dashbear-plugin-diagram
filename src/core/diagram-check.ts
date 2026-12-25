@@ -259,6 +259,8 @@ export type IssueCode =
   | "invalid-data-uri-semicolon"
   | "raw-html-without-flag"
   | "embedded-image-audit"
+  | "fact-forbidden-term"
+  | "fact-unresolved-placeholder"
   | "dangling-edge"
   | "true-overlap"
   | "missing-geometry"
@@ -310,12 +312,20 @@ export interface PatternConstraintOverlay {
   allowedPaletteFamilies?: string[];
 }
 
+export interface TopicFactsOverlay {
+  canonicalTerms?: Record<string, string>;
+  forbiddenTerms?: string[];
+  numericAnchors?: Record<string, string | number>;
+  placeholders?: string[];
+}
+
 export interface CheckOptions {
   profile?: string;
   diagramType?: string;
   track?: VisualTrack;
   targetWidthMm?: number;
   patternConstraints?: PatternConstraintOverlay;
+  topicFacts?: TopicFactsOverlay;
 }
 
 type Attr = Record<string, string>;
@@ -1674,6 +1684,39 @@ export function checkXml(
     );
     pages.push(pageResult);
     allIssues.push(...issues);
+  }
+  if (options.topicFacts) {
+    const tf = options.topicFacts;
+    const cellValues = parsedPages
+      .flatMap((pg) => pg.map((cell) => stripHtmlLines(cell.a.value ?? "").plain))
+      .filter(Boolean)
+      .join("\n");
+    for (const term of tf.forbiddenTerms ?? []) {
+      if (term && cellValues.includes(term)) {
+        allIssues.push({
+          code: "fact-forbidden-term",
+          severity: "error",
+          category: "text",
+          page: 0,
+          cellIds: [],
+          message: `图示内容命中课题事实账本（.dashbear/facts.json）禁词「${term}」。`,
+          suggestion: "按 .dashbear/facts.json 中的 canonicalTerms 统一全课题口径。",
+        });
+      }
+    }
+    for (const ph of tf.placeholders ?? []) {
+      if (ph && cellValues.includes(ph)) {
+        allIssues.push({
+          code: "fact-unresolved-placeholder",
+          severity: "warn",
+          category: "text",
+          page: 0,
+          cellIds: [],
+          message: `图示内容含课题事实账本标记的未替换占位符「${ph}」。`,
+          suggestion: "替换为真实指标或权威名称。",
+        });
+      }
+    }
   }
   allIssues.sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity]);
 

@@ -10,7 +10,7 @@ import {
   segment,
   within,
 } from "../core/storage.js";
-import { checkXml, normalizeProfile } from "../core/diagram-check.js";
+import { checkXml, normalizeProfile, type TopicFactsOverlay } from "../core/diagram-check.js";
 import { resolvePatternConstraints } from "../core/patterns.js";
 import {
   assertNoLineageCycle,
@@ -417,6 +417,13 @@ export async function library(
           continue;
         }
         // 体检、保护标志、展示内容和摘要来自同一份源文件。外部损坏只影响该图。
+        let topicFacts: TopicFactsOverlay | undefined;
+        if (action === "check") {
+          try {
+            const factsRaw = await read(await within(root, ".dashbear", "facts.json"));
+            if (factsRaw) topicFacts = JSON.parse(factsRaw) as TopicFactsOverlay;
+          } catch {}
+        }
         let check: Record<string, unknown>, tip: Record<string, unknown>;
         if (s.engine === "matplotlib") {
           const issues: Array<Record<string, unknown>> = [];
@@ -475,6 +482,7 @@ export async function library(
               ...(patternOverlay.constraints
                 ? { patternConstraints: patternOverlay.constraints }
                 : {}),
+              ...(topicFacts ? { topicFacts } : {}),
             };
             const xmlCheck =
               action === "gallery"

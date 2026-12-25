@@ -191,3 +191,21 @@ test("asset embed-pack 输出无分号 data-URI 并登记 assets-manifest.json�
   assert.equal(manifest.assets.length, 1);
   assert.equal(manifest.assets[0].sourceNote, "自测实验图");
 });
+
+test("Stage 5：绘图台 check 自动联动课题 .dashbear/facts.json 拦截跨台口径禁词与占位符", async (t) => {
+  const { root } = await setup(t);
+  await fs.mkdir(path.join(root, ".dashbear"), { recursive: true });
+  await fs.writeFile(
+    path.join(root, ".dashbear", "facts.json"),
+    JSON.stringify({
+      forbiddenTerms: ["废弃旧指标"],
+      placeholders: ["TBD_NUM"],
+    }),
+  );
+  const badDiagram = `<mxfile host="dashbear" compressed="false"><diagram id="p1" name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="a" value="采用废弃旧指标与TBD_NUM" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F172A;fontSize=15;" vertex="1" parent="1"><mxGeometry x="40" y="40" width="240" height="60" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>`;
+  await library(root, "create", { key: "fig-facts", xml: badDiagram, title: "事实核验图" });
+  const checked = await library(root, "check", { key: "fig-facts" });
+  assert.equal(checked.check.gate, "fail");
+  assert.ok(checked.check.issues.some((i) => i.code === "fact-forbidden-term"));
+  assert.ok(checked.check.issues.some((i) => i.code === "fact-unresolved-placeholder"));
+});
