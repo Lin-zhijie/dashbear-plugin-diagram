@@ -187,6 +187,10 @@ export function openFolder(key: string) {
     ? request("fs.openInOs", { relativePath: "items/" + key })
     : invoke("diagram.openFolder", { key });
 }
+export function openFile(relativePath: string) {
+  if (!embedded) return Promise.resolve();
+  return request("host.openFile", { relativePath });
+}
 export async function switchRoot(dir: string) {
   await api("/api/workspace", { workspaceRoot: dir });
   location.reload();
@@ -230,4 +234,24 @@ export type Row = {
   variantCount: number;
   check: { pages?: Page[]; error?: string };
   xml?: string;
+};
+export type WorkspaceSubdir = {
+  name: string;
+  purpose: string;
+  exists: boolean;
+};
+export type ArtifactWorkspace = {
+  pluginId: string;
+  kind: string;
+  key: string;
+  title: string;
+  relativeDir: string;
+  absoluteDir: string;
+  readmePath: string;
+  readmeExists: boolean;
+  recordPath: string;
+  subdirs: WorkspaceSubdir[];
+  linkedRunIds: string[];
+  recentSummary: string;
+  updatedAt: string;
 };

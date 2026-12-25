@@ -116,6 +116,35 @@ export function createDashBearPlugin(
             variantSha256,
           });
         }
+        case "object.workspace": {
+          const parsed = z
+            .strictObject({
+              kind: z.literal("diagram").optional(),
+              key: z.string().trim().min(1).optional(),
+              path: z.string().trim().min(1).optional(),
+            })
+            .parse(payload ?? {});
+          return library(scope.workspaceRoot, "object.workspace", parsed);
+        }
+        case "object.workspaces": {
+          const parsed = z
+            .strictObject({
+              query: z.string().optional(),
+              limit: z.number().int().min(1).max(500).optional(),
+            })
+            .parse(payload ?? {});
+          return library(scope.workspaceRoot, "object.workspaces", parsed);
+        }
+        case "object.asset": {
+          const parsed = z
+            .strictObject({
+              kind: z.literal("diagram").optional(),
+              key: z.string().trim().min(1).optional(),
+              path: z.string().trim().min(1).optional(),
+            })
+            .parse(payload ?? {});
+          return library(scope.workspaceRoot, "object.asset", parsed);
+        }
         case "overview.summary":
           return library(scope.workspaceRoot, action);
       }

@@ -3,6 +3,7 @@ import {
   Pencil,
   PanelRightClose,
   FolderOpen,
+  FileText,
   Check,
   Copy,
   Download,
@@ -13,8 +14,10 @@ import {
   embedded,
   invoke,
   labels,
+  openFile,
   openFolder,
   reportPage,
+  type ArtifactWorkspace,
   type Palette,
   type Row,
   type Page,
@@ -81,6 +84,7 @@ export function Drawer({
   const [variants, setVariants] = useState<string[]>([]),
     [variant, setVariant] = useState(""),
     [failure, setFailure] = useState("");
+  const [workspace, setWorkspace] = useState<ArtifactWorkspace | null>(null);
   const [title, setTitle] = useState(r.title),
     [chapter, setChapter] = useState(r.chapter || ""),
     [note, setNote] = useState(r.note),
@@ -117,6 +121,19 @@ export function Drawer({
       })
       .catch((e) => {
         if (active) setFailure(String(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [key, version]);
+  useEffect(() => {
+    let active = true;
+    invoke<ArtifactWorkspace>("object.workspace", { kind: "diagram", key })
+      .then((d) => {
+        if (active) setWorkspace(d);
+      })
+      .catch(() => {
+        if (active) setWorkspace(null);
       });
     return () => {
       active = false;
@@ -231,6 +248,44 @@ export function Drawer({
                 <Check />
                 保存信息
               </button>
+            )}
+          </section>
+          <section>
+            <h3>
+              <FileText />
+              档案与素材
+              <div className="space" />
+              {workspace && (
+                <small>{workspace.readmeExists ? "已建档" : "待建档"}</small>
+              )}
+            </h3>
+            {!workspace ? (
+              <p>正在读取工作区档案…</p>
+            ) : (
+              <>
+                <div className="facts">
+                  <span>
+                    README.md <b>{workspace.readmeExists ? "已存在" : "未建"}</b>
+                  </span>
+                  {workspace.subdirs
+                    .filter((d) => d.name === "sources" || d.name === "reviews")
+                    .map((d) => (
+                      <span key={d.name} title={d.purpose}>
+                        {d.name}/ <b>{d.exists ? "已有" : "无"}</b>
+                      </span>
+                    ))}
+                </div>
+                {embedded && workspace.readmeExists && (
+                  <div className="actions" style={{ marginTop: 8 }}>
+                    <button
+                      onClick={() => run(() => openFile(workspace.readmePath))}
+                    >
+                      <FileText />
+                      打开 README.md
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </section>
           <section>

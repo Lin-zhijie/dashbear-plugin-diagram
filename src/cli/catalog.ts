@@ -79,6 +79,9 @@ export const commands: Record<string, ReturnType<typeof cmd>> = {
         .regex(/^[a-f0-9]{64}$/)
         .optional()
         .describe("候选所依据的源图 actualSha256，主图变化后只供对照"),
+      rationale: text
+        .optional()
+        .describe("本次改版原因，记录到 variantSources 并追加至 README.md"),
     },
     "--key fig1 --name v2 --file alt.drawio",
   ),

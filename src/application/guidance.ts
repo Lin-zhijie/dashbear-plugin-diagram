@@ -12,13 +12,14 @@ const method = [
   "绘图台通过 1 个引导 MCP 工具 diagram_get_guidance 暴露原则与专题，全部建图、改图、变体、体检与渲染操作统一走 dashbear-diagram CLI（首次使用或版本变化先运行 cli.help 核对配套命令入口与完整参数，避免命中 PATH 旧版）。",
   "创作原则：先写一句读者要看懂的核心结论；产出未压缩可编辑 draw.io XML；采用色盲友好、高对比的少量语义色并辅以形状/线型/标签；约 75% 信息密度为试排参考；复杂主题尝试 3–5 种不同构图并保留候选变体。",
   "命令分组速查（精确列表见 cli.commands，参数查 schema <命令> --json）：读写查询 create / add / import / update / list / find / show / annotate / sync；变体 variant list / add / promote；体检与渲染 check / render；分组与色板 group * / palette *；引导 guide / schema。",
-  "改已有图流程：先用 show --key <key> --json 核对已保存主图的 actualSha256、页和选区（页面提问不含画布未保存草稿）；将修改写入草稿后用 variant add --key <key> --name <名称> --file <草稿> --base-sha256 <读取时的actualSha256> 另存候选，提醒用户在「对照变体」检查并采用。按 entryIndex 选读专题。",
+  "改已有图流程：先读该图目录 diagrams/items/<key>/README.md 与 record.json，并用 show --key <key> --json 核对已保存主图的 actualSha256、页和选区（页面提问不含画布未保存草稿）；将修改写入草稿后用 variant add --key <key> --name <名称> --file <草稿> --base-sha256 <读取时的actualSha256> --rationale <改动原因> 另存候选（自动记录至 variantSources 并追加 README.md 演进日志），提醒用户在「对照变体」检查并采用。按 entryIndex 选读专题。",
 ].join("\n\n");
 const philosophy =
-  method + "\n\n资产归属：长期可编辑源图、变体与导出件保存在工作区 diagrams/items/<key>/，过程取舍与核查依据记录在当前 Run。";
+  method +
+  "\n\n双轴产物工作区：单图绘制与改版直接以 diagrams/items/<key>/ 为定制化工作区（无需仅为此单图新建通用 Run）——先读 README.md 与 record.json，原始数据/绘图脚本/参考素材放 sources/，体检报告（check-latest.json）与栏宽目视评审截图放 reviews/，候选变体放 variants/，导出件放 exports/，收口更新 README.md 演进记录。仅在跨产物大实验、代码 Patch 或系统探索时才与通用 Run 联动，并在 record.json 的 linkedRuns 互记引用。";
 const expertMethod =
   method +
-  "\n\n专家工作区：可直接读写本课题 diagrams/（未关联 Run 也可工作），省略 --root；草稿放会话私有目录，CLI 自动维护 diagrams/items/<key>/ 下的源图与导出件；交付时提供实际路径与候选名。";
+  "\n\n专家工作区：可直接读写本课题 diagrams/（未关联 Run 也可工作），省略 --root；单图任务直接以 diagrams/items/<key>/ 作为产物工作区，源数据/脚本放 sources/，体检与目视记录放 reviews/，临时草稿放会话私有目录，收口更新 README.md，无需为此新建通用 Run。交付时提供实际路径与候选名。";
 const instructions = [
   "仅写入工作区内 diagrams/ 受控路径；人工精修或外部修改过的主图不得静默覆盖或强行转正，必须另存变体。",
   "改图后须重新渲染导出并核对版本；未完成渲染与目视复核不得声称已目视验收。",

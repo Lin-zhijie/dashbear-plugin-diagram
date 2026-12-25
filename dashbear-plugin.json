@@ -50,5 +50,10 @@
   "overview": {
     "action": "overview.summary"
   },
+  "artifactWorkspace": {
+    "action": "object.workspace",
+    "listAction": "object.workspaces",
+    "assetAction": "object.asset"
+  },
   "installer": "./scripts/setup.mjs"
 }

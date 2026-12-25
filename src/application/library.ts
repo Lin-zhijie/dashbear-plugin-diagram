@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { z } from "zod";
 import {
@@ -23,6 +24,13 @@ export const kind = z.enum([
 ]);
 const variantId = (name: string) =>
   process.platform === "win32" ? name.toLowerCase() : name;
+export const WORKSPACE_SUBDIRS = [
+  { name: "sources", purpose: "原始数据、绘图/生成脚本、参考素材" },
+  { name: "reviews", purpose: "体检报告（check-latest.json）与栏宽目视评审截图" },
+  { name: "variants", purpose: "候选变体与历史备份" },
+  { name: "exports", purpose: "渲染导出件（SVG/PDF）" },
+  { name: "tmp", purpose: "临时中间产物（可安全清理）" },
+] as const;
 const meta = z
   .object({
     key: z.string(),
@@ -36,11 +44,22 @@ const meta = z
       .record(
         z.string(),
         z.object({
-          baseSha256: z.string(),
+          baseSha256: z.string().optional(),
           variantSha256: z.string(),
+          rationale: z.string().optional(),
         }),
       )
       .optional(),
+    linkedRuns: z
+      .array(
+        z.object({
+          runId: z.string().min(1),
+          note: z.string().optional(),
+          linkedAt: z.string().optional(),
+        }),
+      )
+      .optional(),
+    lastCheckAt: z.string().optional(),
     previewFromSha256: z.string().optional(),
     editedBy: z.enum(["human", "ai"]),
     contentSha256: z.string(),
@@ -72,7 +91,83 @@ type Args = {
   expect?: string;
   baseSha256?: string;
   variantSha256?: string;
+  rationale?: string;
+  path?: string;
+  limit?: number;
 };
+const cleanText = (v: string) => v.replace(/[\r\n]+/g, " ").trim();
+function buildInitialReadme(record: z.infer<typeof meta>, created = true) {
+  const date = record.updatedAt.slice(0, 10);
+  return [
+    `# ${cleanText(record.title || record.key)}（${record.key}）`,
+    "",
+    `- **图类型**：${record.diagramType}`,
+    `- **色板**：${record.palette}`,
+    ...(record.chapter ? [`- **章节**：${cleanText(record.chapter)}`] : []),
+    `- **图注 / 定位**：${record.note ? cleanText(record.note) : "待补充一句读者要看懂的核心结论。"}`,
+    "",
+    "## 工作区目录",
+    "",
+    ...WORKSPACE_SUBDIRS.map((d) => `- \`${d.name}/\`：${d.purpose}`),
+    "",
+    "## 演进与改版记录",
+    "",
+    `- ${date} ${created ? "创建/收录初始源图" : "补建档案记录"}（${record.editedBy}）`,
+    "",
+  ].join("\n");
+}
+function appendEvolutionEntry(currentReadme: string, entry: string) {
+  const heading = "## 演进与改版记录";
+  const trimmed = currentReadme.replace(/\s+$/, "");
+  if (!trimmed.includes(heading))
+    return `${trimmed}\n\n${heading}\n\n- ${entry}\n`;
+  return `${trimmed}\n- ${entry}\n`;
+}
+function recentSummaryFor(r: z.infer<typeof meta>, variantCount?: number) {
+  const parts: string[] = [];
+  if (r.note) parts.push(cleanText(r.note));
+  if (variantCount) parts.push(`${variantCount} 个变体`);
+  if (r.lastCheckAt) parts.push(`最近体检 ${r.lastCheckAt.slice(0, 10)}`);
+  return parts.join(" · ") || r.diagramType;
+}
+function keyFromWorkspacePath(rawPath: string) {
+  const normalized = rawPath.replaceAll("\\", "/").replace(/^\.\//, "");
+  const m = /^diagrams\/items\/([^/]+)(?:\/.*)?$/.exec(normalized);
+  if (!m) throw Error("路径必须位于 diagrams/items/<key>/ 内");
+  return segment(m[1]);
+}
+async function listDirFiles(dir: string) {
+  const entries = await optionalDir(dir);
+  return entries
+    .filter((e) => !e.isSymbolicLink() && e.isFile())
+    .map((e) => e.name)
+    .sort();
+}
+async function dirExists(dir: string) {
+  const st = await fs.lstat(dir).catch((e) => {
+    if (e.code === "ENOENT") return null;
+    throw e;
+  });
+  if (st?.isSymbolicLink()) throw Error("拒绝符号链接 " + dir);
+  return !!st?.isDirectory();
+}
+async function fileExists(p: string) {
+  const st = await fs.lstat(p).catch((e) => {
+    if (e.code === "ENOENT") return null;
+    throw e;
+  });
+  if (st?.isSymbolicLink()) throw Error("拒绝符号链接 " + p);
+  return !!st?.isFile();
+}
+function readPngSize(buf: Buffer): { widthPx: number; heightPx: number } | null {
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (buf.length < 24 || !buf.subarray(0, 8).equals(sig)) return null;
+  if (buf.toString("ascii", 12, 16) !== "IHDR") return null;
+  const widthPx = buf.readUInt32BE(16);
+  const heightPx = buf.readUInt32BE(20);
+  if (!widthPx || !heightPx) return null;
+  return { widthPx, heightPx };
+}
 const required = (s: string | undefined) => {
   if (!s) throw Error("缺少必需参数");
   return s;
@@ -106,6 +201,7 @@ const mutations = new Set([
   "save",
   "new",
   "adopt",
+  "check",
   "sync",
   "annotate",
   "variant add",
@@ -237,9 +333,37 @@ export async function library(
           check = { valid: false, error: (e as Error).message };
           tip = { next: "dashbear-diagram guide entry drawio-xml-craft" };
         }
+        let lastCheckAt = row.lastCheckAt;
+        if (action === "check") {
+          const checkedAt = new Date().toISOString();
+          const checkFile = await item(d.name, "reviews", "check-latest.json");
+          const report = {
+            key: row.key,
+            checkedAt,
+            palette: row.palette,
+            contentSha256: s.actual,
+            protected: s.protected,
+            check,
+          };
+          await atomic(checkFile, json(report), await read(checkFile));
+          await atomic(s.rf, json({ ...s.record, lastCheckAt: checkedAt }), s.raw);
+          lastCheckAt = checkedAt;
+        }
+        const workspaceExtras =
+          action === "show"
+            ? {
+                workspaceDir: `diagrams/items/${row.key}`,
+                readmePath: `diagrams/items/${row.key}/README.md`,
+                readmeExists: await fileExists(await item(d.name, "README.md")),
+                sources: await listDirFiles(await item(d.name, "sources")),
+                reviews: await listDirFiles(await item(d.name, "reviews")),
+              }
+            : {};
         result.push({
           ...row,
+          ...(lastCheckAt !== undefined ? { lastCheckAt } : {}),
           ...(action === "show" ? { xml: s.xml } : {}),
+          ...workspaceExtras,
           check,
           ...tip,
         });
@@ -292,6 +416,141 @@ export async function library(
       const name = segment(required(input.group));
       if (groups.some((g) => g.name === name)) throw Error("分组已存在");
       groups.push({ name, keys: [], diagramType: input.diagramType });
+    }
+    if (action === "object.workspace") {
+      const fromPath = input.path ? keyFromWorkspacePath(input.path) : undefined;
+      if (fromPath && key && fromPath !== key)
+        throw Error("路径与 key 不匹配");
+      const targetKey = fromPath ?? key;
+      if (!targetKey) throw Error("缺少 key 或 path 参数");
+      const s = await state(targetKey);
+      if (!s.record || s.xml === null) throw Error("图示不存在 " + targetKey);
+      const relativeDir = `diagrams/items/${targetKey}`;
+      const absoluteDir = await item(targetKey);
+      const readmePath = `${relativeDir}/README.md`;
+      const readmeExists = await fileExists(await item(targetKey, "README.md"));
+      const subdirs = await Promise.all(
+        WORKSPACE_SUBDIRS.map(async (d) => ({
+          name: d.name,
+          purpose: d.purpose,
+          exists: await dirExists(await item(targetKey, d.name)),
+        })),
+      );
+      const variantFiles = await optionalDir(await item(targetKey, "variants"));
+      const variantCount = variantFiles.filter(
+        (v) => v.isFile() && v.name.endsWith(".drawio"),
+      ).length;
+      return {
+        pluginId: "diagram",
+        kind: "diagram",
+        key: targetKey,
+        title: s.record.title,
+        relativeDir,
+        absoluteDir,
+        readmePath,
+        readmeExists,
+        recordPath: `${relativeDir}/record.json`,
+        subdirs,
+        linkedRunIds: (s.record.linkedRuns ?? []).map((r) => r.runId),
+        recentSummary: recentSummaryFor(s.record, variantCount),
+        updatedAt: s.record.updatedAt,
+      };
+    }
+    if (action === "object.workspaces") {
+      const limit = Math.min(Math.max(input.limit ?? 50, 1), 500);
+      const query = input.query?.trim().toLowerCase();
+      const entries = [];
+      for (const d of await optionalDir(await file("items"))) {
+        if (d.isSymbolicLink()) throw Error("拒绝符号链接 " + d.name);
+        if (!d.isDirectory()) continue;
+        const raw = await read(await item(d.name, "record.json"));
+        if (raw === null) continue;
+        const record = meta.parse(JSON.parse(raw));
+        if (record.key !== d.name) throw Error("目录与记录 key 不符 " + d.name);
+        if (
+          query &&
+          ![record.key, record.title, record.note]
+            .join(" ")
+            .toLowerCase()
+            .includes(query)
+        )
+          continue;
+        const readmeExists = await fileExists(await item(d.name, "README.md"));
+        entries.push({
+          pluginId: "diagram",
+          kind: "diagram",
+          key: record.key,
+          title: record.title,
+          relativeDir: `diagrams/items/${record.key}`,
+          readmePath: `diagrams/items/${record.key}/README.md`,
+          readmeExists,
+          updatedAt: record.updatedAt,
+          recentSummary: recentSummaryFor(record),
+        });
+      }
+      entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      return { items: entries.slice(0, limit) };
+    }
+    if (action === "object.asset") {
+      const fromPath = input.path ? keyFromWorkspacePath(input.path) : undefined;
+      if (fromPath && key && fromPath !== key)
+        throw Error("路径与 key 不匹配");
+      const targetKey = fromPath ?? key;
+      if (!targetKey) throw Error("缺少 key 或 path 参数");
+      const s = await state(targetKey);
+      if (!s.record || s.xml === null || s.actual === null)
+        throw Error("图示不存在 " + targetKey);
+      const workspaceDir = `diagrams/items/${targetKey}`;
+      const thumbAbs = await item(targetKey, "thumb.png");
+      const previewAbs = await item(targetKey, "preview.png");
+      const thumbExists = await fileExists(thumbAbs);
+      const previewExists = await fileExists(previewAbs);
+      const thumbStale = s.record.renderedFormats?.png !== s.actual;
+      let chosenName: "thumb.png" | "preview.png" | null = null;
+      let chosenAbs: string | null = null;
+      if (thumbExists && (!thumbStale || !previewExists)) {
+        chosenName = "thumb.png";
+        chosenAbs = thumbAbs;
+      } else if (previewExists) {
+        chosenName = "preview.png";
+        chosenAbs = previewAbs;
+      }
+      let revisionSha256 = s.actual;
+      let embed:
+        | {
+            mime: "image/png";
+            relativePath: string;
+            widthPx?: number;
+            heightPx?: number;
+            stale: boolean;
+          }
+        | undefined;
+      if (chosenName && chosenAbs) {
+        const buf = await fs.readFile(chosenAbs);
+        revisionSha256 = createHash("sha256").update(buf).digest("hex");
+        const size = readPngSize(buf);
+        const stale =
+          s.record.renderedFormats?.png !== s.actual &&
+          s.record.previewFromSha256 !== s.actual;
+        embed = {
+          mime: "image/png",
+          relativePath: `${workspaceDir}/${chosenName}`,
+          ...(size ? { widthPx: size.widthPx, heightPx: size.heightPx } : {}),
+          stale,
+        };
+      }
+      return {
+        uri: `dashbear://plugin/diagram/diagram/${targetKey}`,
+        pluginId: "diagram",
+        kind: "diagram",
+        key: targetKey,
+        title: s.record.title,
+        revisionSha256,
+        updatedAt: s.record.updatedAt,
+        workspaceDir,
+        readmePath: `${workspaceDir}/README.md`,
+        ...(embed ? { embed } : {}),
+      };
     }
     if (
       ["list", "find", "overview.summary", "object.preview", "check", "show"].includes(action)
@@ -442,21 +701,35 @@ export async function library(
           if (/^backup-/i.test(variant)) throw Error("backup- 为系统保留前缀");
           await atomic(await variantPath(variant), xml, null);
           const variantSha256 = hash(xml);
-          if (input.baseSha256) {
+          const rationale = input.rationale ? cleanText(input.rationale) : undefined;
+          if (input.baseSha256 || rationale) {
             const variantSources = {
               ...s.record.variantSources,
               [variantId(variant)]: {
-                baseSha256: input.baseSha256,
+                ...(input.baseSha256 ? { baseSha256: input.baseSha256 } : {}),
                 variantSha256,
+                ...(rationale ? { rationale } : {}),
               },
             };
             await atomic(s.rf, json({ ...s.record, variantSources }), s.raw);
+          }
+          if (rationale) {
+            const readmeFile = await item(key, "README.md");
+            const existingReadme = await read(readmeFile);
+            const date = new Date().toISOString().slice(0, 10);
+            const baseReadme = existingReadme ?? buildInitialReadme(s.record, false);
+            const nextReadme = appendEvolutionEntry(
+              baseReadme,
+              `${date} 变体 \`${variant}\`：${rationale}`,
+            );
+            await atomic(readmeFile, nextReadme, existingReadme);
           }
           return {
             key,
             variant,
             variantSha256,
             baseSha256: input.baseSha256,
+            ...(rationale ? { rationale } : {}),
             path: "diagrams/items/" + key + "/variants/" + variant + ".drawio",
           };
         }
@@ -515,6 +788,12 @@ export async function library(
         }
         await atomic(s.xf, xml, s.xml);
         await atomic(s.rf, json(record), s.raw);
+        if (!s.record) {
+          const readmeFile = await item(key, "README.md");
+          if ((await read(readmeFile)) === null) {
+            await atomic(readmeFile, buildInitialReadme(record, true), null);
+          }
+        }
         receipt = {
           key,
           record,
