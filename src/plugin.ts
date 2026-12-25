@@ -16,7 +16,27 @@ import {
   saveEditorExports,
   savePreview,
 } from "./application/render.js";
+import {
+  recordReview,
+  showReview,
+  type RecordReviewInput,
+} from "./application/review.js";
 import { runtime } from "./application/runtime.js";
+import {
+  checkXml,
+  normalizeProfile,
+} from "./core/diagram-check.js";
+import {
+  emitPrimitive,
+  listPrimitives,
+  type PrimitiveName,
+} from "./core/primitives.js";
+import { listTemplates, renderTemplate } from "./core/templates.js";
+import {
+  compileDiagramIr,
+  type CompilerEngineName,
+} from "./core/layout/index.js";
+import { type VisualTrack } from "./core/palettes.js";
 import { commands, hasCommand } from "./cli/catalog.js";
 const registration = JSON.parse(
   readFileSync(new URL("../dashbear-plugin.json", import.meta.url), "utf8"),
@@ -116,6 +136,138 @@ export function createDashBearPlugin(
             variantSha256,
           });
         }
+        case "template.list":
+        case "diagram.template.list": {
+          const parsed = z
+            .strictObject({ profile: z.string().optional() })
+            .parse(payload ?? {});
+          const all = listTemplates();
+          const filter = parsed.profile
+            ? normalizeProfile(parsed.profile)
+            : undefined;
+          return {
+            templates: filter ? all.filter((t) => t.profile === filter) : all,
+          };
+        }
+        case "template.init":
+        case "diagram.template.init": {
+          const parsed = z
+            .strictObject({
+              template: z.string().min(1),
+              theme: z.string().optional(),
+              tone: z.string().optional(),
+              profile: z.string().optional(),
+              track: z.enum(["proposal-clean", "paper-arch", "journal-mechanism"]).optional(),
+              key: z.string().optional(),
+              title: z.string().optional(),
+            })
+            .parse(payload ?? {});
+          const rendered = renderTemplate(parsed);
+          const check = checkXml(rendered.xml, rendered.theme, {
+            profile: rendered.profile,
+            track: (parsed.track as VisualTrack | undefined) ?? rendered.track,
+          });
+          if (parsed.key) {
+            const created = await library(scope.workspaceRoot, "create", {
+              key: parsed.key,
+              xml: rendered.xml,
+              title: rendered.title,
+              diagramType: rendered.diagramType,
+              palette: rendered.theme,
+              tone: rendered.tone,
+              profile: rendered.profile,
+              track: parsed.track ?? rendered.track,
+            });
+            return { ...rendered, check, created };
+          }
+          return { ...rendered, check };
+        }
+        case "primitive.list":
+        case "diagram.primitive.list": {
+          const parsed = z
+            .strictObject({ category: z.string().optional() })
+            .parse(payload ?? {});
+          const all = listPrimitives();
+          return {
+            primitives: parsed.category
+              ? all.filter((p) => p.category === parsed.category)
+              : all,
+          };
+        }
+        case "primitive.emit":
+        case "diagram.primitive.emit": {
+          const parsed = z
+            .strictObject({
+              name: z.string().min(1),
+              theme: z.string().optional(),
+              label: z.string().optional(),
+              params: z.record(z.string(), z.unknown()).optional(),
+              fragment: z.boolean().optional(),
+            })
+            .parse(payload ?? {});
+          return emitPrimitive({
+            name: parsed.name as PrimitiveName,
+            theme: parsed.theme,
+            label: parsed.label,
+            params: parsed.params,
+            wrapDocument: parsed.fragment !== true,
+          });
+        }
+        case "diagram.compile":
+        case "compile": {
+          const parsed = z
+            .strictObject({
+              ir: z.record(z.string(), z.unknown()),
+              engine: z
+                .enum([
+                  "auto",
+                  "elk",
+                  "elk-layered",
+                  "band-stack",
+                  "bus-microarch",
+                  "mirror-compare",
+                ])
+                .optional(),
+              strictBudget: z.boolean().optional(),
+            })
+            .parse(payload ?? {});
+          return compileDiagramIr(parsed.ir, {
+            engine: parsed.engine as CompilerEngineName | undefined,
+            strictBudget: parsed.strictBudget,
+          });
+        }
+        case "diagram.patch":
+        case "patch": {
+          const parsed = z
+            .strictObject({
+              key: z.string().min(1),
+              ops: z.array(z.record(z.string(), z.unknown())).min(1),
+              baseSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+              variant: z.string().optional(),
+            })
+            .parse(payload ?? {});
+          return library(scope.workspaceRoot, "patch", {
+            key: parsed.key,
+            ops: parsed.ops as Parameters<typeof library>[2] extends { ops?: infer O } ? O : never,
+            baseSha256: parsed.baseSha256,
+            variant: parsed.variant,
+          });
+        }
+        case "review.record":
+        case "diagram.review.record": {
+          const parsed = commands["review record"].schema.parse(payload ?? {});
+          return recordReview(
+            scope.workspaceRoot,
+            parsed as unknown as RecordReviewInput,
+          );
+        }
+        case "review.show":
+        case "diagram.review.show": {
+          const parsed = z
+            .strictObject({ key: z.string().min(1) })
+            .parse(payload ?? {});
+          return showReview(scope.workspaceRoot, parsed.key);
+        }
         case "object.workspace": {
           const parsed = z
             .strictObject({
@@ -161,7 +313,9 @@ export function createDashBearPlugin(
         .passthrough()
         .parse(payload ?? {});
       if (
-        ["root", "file", "force", "editedBy"].some((k) => Object.hasOwn(raw, k))
+        ["root", "file", "force", "editedBy", "out", "ir"].some((k) =>
+          Object.hasOwn(raw, k),
+        )
       )
         throw Error("桥接不接受路径、强制覆盖或身份参数");
       const needsXml = [

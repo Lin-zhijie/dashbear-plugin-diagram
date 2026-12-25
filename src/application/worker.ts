@@ -3,8 +3,17 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { serveStatic } from "../standalone/static.js";
 
+export interface DrawOptions {
+  grayscale?: boolean;
+  targetWidthMm?: number;
+}
+
 // 单次渲染只有编辑器及空白容器，无工作区、文件或桥接 API。
-export async function draw(xml: string, formats: string[]) {
+export async function draw(
+  xml: string,
+  formats: string[],
+  options: DrawOptions = {},
+) {
   const server = createServer(async (req, res) => {
     try {
       if (
@@ -34,6 +43,7 @@ export async function draw(xml: string, formats: string[]) {
     const base = "http://127.0.0.1:" + address.port;
     return await new Promise<{
       files: Record<string, string>;
+      reviewFiles?: Record<string, string>;
       blocked: number;
     }>((resolve, reject) => {
       const child = spawn(
@@ -72,7 +82,15 @@ export async function draw(xml: string, formats: string[]) {
           fail("未收到渲染结果");
         }
       });
-      child.stdin.end(JSON.stringify({ xml, formats, base }));
+      child.stdin.end(
+        JSON.stringify({
+          xml,
+          formats,
+          base,
+          grayscale: !!options.grayscale,
+          targetWidthMm: options.targetWidthMm ?? null,
+        }),
+      );
     });
   } finally {
     server.closeAllConnections();

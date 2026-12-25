@@ -9,50 +9,202 @@ import {
   Download,
   Activity,
   GitBranch,
+  Sparkles,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  ShieldCheck,
+  AlertTriangle,
+  ShieldAlert,
 } from "lucide-react";
 import {
   embedded,
   invoke,
   labels,
+  profileLabels,
+  profileShortLabels,
+  trackLabels,
   openFile,
   openFolder,
   reportPage,
   type ArtifactWorkspace,
+  type CheckGate,
+  type CheckIssue,
+  type CheckResult,
   type Palette,
   type Row,
-  type Page,
+  type VisualReviewResponse,
 } from "./bridge";
-import { Preview, PalettePicker, type Group, type RunAction } from "./Figure";
+import {
+  Preview,
+  PalettePicker,
+  gateMeta,
+  type Group,
+  type RunAction,
+} from "./Figure";
 import { CompareDialog } from "./CompareDialog";
 
-// 密度为每页几何估计。参考线只标示位置，原值与其余计数保留，不做综合打分。
-function Metrics({ page: p }: { page: Page }) {
-  const ratio = p.density == null ? null : Math.round(p.density * 100);
+function GateBadge({ gate }: { gate: CheckGate }) {
+  const info = gateMeta[gate];
+  const Icon =
+    gate === "pass"
+      ? ShieldCheck
+      : gate === "warn"
+        ? AlertTriangle
+        : ShieldAlert;
   return (
-    <>
-      <div className="rail">
-        <span>
-          密度 <b>{ratio == null ? "—" : ratio + "%"}</b>
+    <span className={`gate-badge ${info.tone}`}>
+      <Icon />
+      {info.label}
+    </span>
+  );
+}
+
+function CheckV2Card({
+  check,
+  review,
+}: {
+  check: CheckResult;
+  review: VisualReviewResponse | null;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (check.error || check.valid === false) {
+    return (
+      <div className="check-card">
+        <div className="rail">
+          <GateBadge gate="fail" />
+          <small>XML 校验失败</small>
+        </div>
+        <p style={{ marginTop: 8 }}>{check.error || "源图 XML 格式无效"}</p>
+      </div>
+    );
+  }
+
+  const gate: CheckGate = check.gate ?? "pass";
+  const page = check.pages?.[0];
+  const summary = check.summary;
+  const wsRatio =
+    summary?.whitespaceRatio ?? page?.whitespaceRatio ?? null;
+  const textDensity =
+    summary?.textDensityPer100kPx ?? page?.textDensityPer100kPx ?? null;
+  const maxNodeChars =
+    summary?.maxNodeEffChars ?? page?.maxNodeEffChars ?? null;
+  const trueOverlaps =
+    summary?.trueOverlapCount ?? page?.overlapCount ?? 0;
+  const semanticFills =
+    summary?.semanticFillCount ?? page?.semanticFillCount ?? page?.fillCount ?? 0;
+  const primaryFlow = page?.primaryFlowCount ?? 0;
+  const minPt =
+    summary?.effectiveMinFontPt ?? page?.effectiveMinFontPt ?? null;
+  const issues: CheckIssue[] = check.issues ?? [];
+  const topIssues = issues.slice(0, 5);
+
+  return (
+    <div className="check-card">
+      <div className="rail" style={{ marginBottom: 10 }}>
+        <GateBadge gate={gate} />
+        <small>
+          {check.profile ? profileShortLabels[check.profile] ?? check.profile : "架构"}
+          {minPt != null ? ` · 缩印 ${minPt}pt` : ""}
+        </small>
+      </div>
+      <div className="facts check-facts">
+        <span title="理想留白区间 35%–60%">
+          留白比 <b>{wsRatio == null ? "—" : Math.round(wsRatio * 100) + "%"}</b>
         </span>
-        <small>参考 75%</small>
+        <span title="每 10 万像素平方等效汉字数">
+          字密度 <b>{textDensity == null ? "—" : textDensity}</b>
+        </span>
+        <span title="单框最大等效汉字数">
+          单框最重 <b>{maxNodeChars == null ? "—" : Math.round(maxNodeChars) + "字"}</b>
+        </span>
+        <span title="真实节点碰撞数（已排除真嵌套与背景）">
+          真实重叠 <b>{trueOverlaps}</b>
+        </span>
+        <span title="有彩实义填充色数量">
+          实色填充 <b>{semanticFills}</b>
+        </span>
+        <span title="粗箭头、总线或加粗主干流数量">
+          主视觉动线 <b>{primaryFlow}</b>
+        </span>
       </div>
-      <div className="meter">
-        <i style={{ width: Math.min(100, ratio ?? 0) + "%" }} />
-      </div>
-      <div className="facts">
-        {[
-          ["重叠", p.overlapCount],
-          ["悬空连线", p.dangling.length],
-          ["色板外", p.offPalette.length],
-          ["长文本", p.longText.length],
-          ["低对比", p.lowContrast.length],
-        ].map(([k, v]) => (
-          <span key={k}>
-            {k} <b>{v}</b>
-          </span>
-        ))}
-      </div>
-    </>
+      {topIssues.length > 0 && (
+        <div className="issue-wrap">
+          <button
+            type="button"
+            className="issue-toggle"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? <ChevronDown /> : <ChevronRight />}
+            诊断项（展示前 {topIssues.length} / {issues.length} 条）
+          </button>
+          {expanded && (
+            <ul className="issue-list">
+              {topIssues.map((it, idx) => (
+                <li key={`${it.code}-${idx}`} className={`issue-item ${it.severity}`}>
+                  <div className="issue-head">
+                    <span className={`sev-dot ${it.severity}`}>
+                      {it.severity === "error"
+                        ? "拦截"
+                        : it.severity === "warn"
+                          ? "建议"
+                          : "提示"}
+                    </span>
+                    <b>{it.message}</b>
+                  </div>
+                  <p>{it.suggestion}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {review?.exists && review.latest && (
+        <div className="review-summary">
+          <div className="rail">
+            <span className="review-title">
+              <Eye />
+              四维目视评审 R{review.latest.round}
+            </span>
+            <span
+              className={`gate-badge ${review.readyToDeliver ? "pass" : "warn"}`}
+            >
+              均 {review.latest.averageScore}/5
+            </span>
+          </div>
+          <div className="facts" style={{ marginTop: 6 }}>
+            <span>
+              忠实 <b>{review.latest.scores.faithfulness}</b>
+            </span>
+            <span>
+              简洁 <b>{review.latest.scores.conciseness}</b>
+            </span>
+            <span>
+              可读 <b>{review.latest.scores.readability}</b>
+            </span>
+            <span>
+              美学 <b>{review.latest.scores.aesthetics}</b>
+            </span>
+            <span>
+              3秒扫读 <b>{review.latest.threeSecondScan ? "✓" : "✗"}</b>
+            </span>
+            <span>
+              灰度/剥离{" "}
+              <b>
+                {review.latest.grayscaleCheck && review.latest.textStripTest
+                  ? "✓"
+                  : "✗"}
+              </b>
+            </span>
+          </div>
+          {review.stopAdvisory && (
+            <p className="review-advisory">{review.stopAdvisory}</p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -85,14 +237,23 @@ export function Drawer({
     [variant, setVariant] = useState(""),
     [failure, setFailure] = useState("");
   const [workspace, setWorkspace] = useState<ArtifactWorkspace | null>(null);
+  const [review, setReview] = useState<VisualReviewResponse | null>(null);
   const [title, setTitle] = useState(r.title),
+    [tone, setTone] = useState(r.tone || ""),
+    [profile, setProfile] = useState(r.profile || r.check.profile || "architecture"),
+    [track, setTrack] = useState(r.track || r.check.track || "paper-arch"),
     [chapter, setChapter] = useState(r.chapter || ""),
     [note, setNote] = useState(r.note),
     [diagramType, setType] = useState(r.diagramType),
     [palette, setPalette] = useState(r.palette);
+  const initialProfile = r.profile || r.check.profile || "architecture";
+  const initialTrack = r.track || r.check.track || "paper-arch";
   const dirty =
     title !== r.title ||
-    chapter !== r.chapter ||
+    tone !== (r.tone || "") ||
+    profile !== initialProfile ||
+    track !== initialTrack ||
+    chapter !== (r.chapter || "") ||
     note !== r.note ||
     diagramType !== r.diagramType ||
     palette !== r.palette;
@@ -135,6 +296,13 @@ export function Drawer({
       .catch(() => {
         if (active) setWorkspace(null);
       });
+    invoke<VisualReviewResponse>("review.show", { key })
+      .then((d) => {
+        if (active) setReview(d);
+      })
+      .catch(() => {
+        if (active) setReview(null);
+      });
     return () => {
       active = false;
     };
@@ -154,10 +322,16 @@ export function Drawer({
             className="icon"
             title="复制图示链接"
             aria-label="复制图示链接"
-            onClick={() => run(async () => {
-              const path = encodeURIComponent(`diagrams/items/${key}/diagram.drawio`);
-              await navigator.clipboard.writeText(`dashbear://plugin/diagram/diagram/${encodeURIComponent(key)}?path=${path}`);
-            })}
+            onClick={() =>
+              run(async () => {
+                const path = encodeURIComponent(
+                  `diagrams/items/${key}/diagram.drawio`,
+                );
+                await navigator.clipboard.writeText(
+                  `dashbear://plugin/diagram/diagram/${encodeURIComponent(key)}?path=${path}`,
+                );
+              })
+            }
           >
             <Copy />
           </button>
@@ -183,10 +357,62 @@ export function Drawer({
       <div className="drawer-scroll">
         <fieldset disabled={busy}>
           <Preview row={r} />
+          <section className="tone-card">
+            <div className="rail" style={{ marginBottom: 6 }}>
+              <span className="tone-label">
+                <Sparkles />
+                绘图基调（Tone）
+              </span>
+              <div className="tag-row">
+                <span className="badge" title="图类 Profile">
+                  {profileShortLabels[profile] ?? profile}
+                </span>
+                <span className="badge track-pill" title="发表赛道 Track">
+                  {trackLabels[track] ?? track}
+                </span>
+              </div>
+            </div>
+            <textarea
+              className="tone-input"
+              aria-label="一句话绘图基调"
+              rows={2}
+              placeholder="一句 20–50 字专属基调：配色基调 + 结构隐喻 + 动线 + 唯一焦点"
+              value={tone}
+              onChange={(e) => setTone(e.target.value)}
+            />
+          </section>
           <section className="metadata">
             <label>
               标题
               <input value={title} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <label>
+              图类 Profile
+              <select
+                aria-label="图类 Profile"
+                value={profile}
+                onChange={(e) => setProfile(e.target.value)}
+              >
+                {Object.entries(profileLabels).map(([id, v]) => (
+                  <option key={id} value={id}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              发表赛道
+              <select
+                aria-label="发表赛道"
+                value={track}
+                onChange={(e) => setTrack(e.target.value)}
+              >
+                {Object.entries(trackLabels).map(([id, v]) => (
+                  <option key={id} value={id}>
+                    {v}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               论文章节
@@ -236,6 +462,9 @@ export function Drawer({
                     await invoke("diagram.annotate", {
                       key,
                       title: title.trim(),
+                      tone: tone.trim(),
+                      profile,
+                      track,
                       chapter,
                       note,
                       diagramType,
@@ -249,6 +478,13 @@ export function Drawer({
                 保存信息
               </button>
             )}
+          </section>
+          <section>
+            <h3>
+              <Activity />
+              Check v2 门禁诊断
+            </h3>
+            <CheckV2Card check={r.check} review={review} />
           </section>
           <section>
             <h3>
@@ -286,22 +522,6 @@ export function Drawer({
                   </div>
                 )}
               </>
-            )}
-          </section>
-          <section>
-            <h3>
-              <Activity />
-              XML 体检
-            </h3>
-            {r.check.error ? (
-              <p>{r.check.error}</p>
-            ) : (
-              r.check.pages?.map((p, i) => (
-                <div key={i} className="page">
-                  {r.check.pages!.length > 1 && <b>第 {i + 1} 页</b>}
-                  <Metrics page={p} />
-                </div>
-              ))
             )}
           </section>
           <section>

@@ -15,11 +15,11 @@ from page_context import verify_page
 
 def example():
     labels = ["输入特征", "编码网络", "特征融合", "预测结果"]
-    colors = ["#FFFFFF", "#0072B2", "#E69F00", "#009E73"]
+    colors = ["#FFFFFF", "#1D4ED8", "#D97706", "#0F766E"]
     cells = ['<mxCell id="0"/><mxCell id="1" parent="0"/>']
     for i, label in enumerate(labels):
-        font = "#FFFFFF" if i == 1 else "#111827"
-        style = f"rounded=1;arcSize=12;fillColor={colors[i]};fontColor={font};fontSize=18;fontStyle=1;strokeColor=#334155;strokeWidth=2;"
+        font = "#FFFFFF" if i in (1, 3) else "#0F172A"
+        style = f"rounded=1;arcSize=6;fillColor={colors[i]};fontColor={font};fontSize=18;fontStyle=1;strokeColor=#334155;strokeWidth=2;"
         cells.append(f'<mxCell id="a{i}" parent="1" value="{label}" vertex="1" style="{style}"><mxGeometry x="{i*208+32}" y="64" width="144" height="88" as="geometry"/></mxCell>')
         if i:
             cells.append(f'<mxCell id="e{i}" parent="1" source="a{i-1}" target="a{i}" edge="1" style="strokeWidth=2;strokeColor=#334155;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>')
@@ -147,7 +147,7 @@ def run(root, out):
             assert all(e in metrics["events"] for e in ["configure", "init", "load"])
             colors = frame.evaluate("ColorDialog.prototype.presetColors")
             print("events", metrics["events"], "colors", colors[:8], flush=True)
-            assert colors[0] == "0072B2"
+            assert colors[0] == "1D4ED8"
             metrics["palette"] = colors[:8]
             tab.screenshot(path=out / "editor.png")
             # 实际移动节点，让编辑器发出 autosave，再验证主动保存。

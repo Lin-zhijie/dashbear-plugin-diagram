@@ -10,8 +10,9 @@ import {
   segment,
   within,
 } from "../core/storage.js";
-import { checkXml } from "../core/diagram-check.js";
-import { getPalette, palettes } from "../core/palettes.js";
+import { checkXml, normalizeProfile } from "../core/diagram-check.js";
+import { getPalette, palettes, TRACKS, type VisualTrack } from "../core/palettes.js";
+import { applyXmlPatch, type PatchOp } from "../core/patch.js";
 import { nextFor, protectedNext } from "./next.js";
 
 export const kind = z.enum([
@@ -38,6 +39,9 @@ const meta = z
     diagramType: kind,
     palette: z.string(),
     note: z.string(),
+    tone: z.string().optional(),
+    profile: z.string().optional(),
+    track: z.enum(TRACKS).optional(),
     chapter: z.string().optional(),
     renderedFormats: z.record(z.string(), z.string()).optional(),
     variantSources: z
@@ -80,6 +84,11 @@ type Args = {
   title?: string;
   diagramType?: z.infer<typeof kind>;
   note?: string;
+  tone?: string;
+  profile?: string;
+  track?: VisualTrack;
+  targetWidthMm?: number;
+  strict?: boolean;
   chapter?: string;
   group?: string;
   palette?: string;
@@ -87,6 +96,7 @@ type Args = {
   name?: string;
   variant?: string;
   xml?: string;
+  ops?: PatchOp[];
   force?: boolean;
   expect?: string;
   baseSha256?: string;
@@ -101,7 +111,11 @@ function buildInitialReadme(record: z.infer<typeof meta>, created = true) {
   return [
     `# ${cleanText(record.title || record.key)}（${record.key}）`,
     "",
+    `> **绘图基调（Tone）**：${record.tone ? cleanText(record.tone) : "待补充一句绘图基调。"}`,
+    "",
     `- **图类型**：${record.diagramType}`,
+    ...(record.profile ? [`- **图类（Profile）**：${record.profile}`] : []),
+    ...(record.track ? [`- **赛道（Track）**：${record.track}`] : []),
     `- **色板**：${record.palette}`,
     ...(record.chapter ? [`- **章节**：${cleanText(record.chapter)}`] : []),
     `- **图注 / 定位**：${record.note ? cleanText(record.note) : "待补充一句读者要看懂的核心结论。"}`,
@@ -180,11 +194,18 @@ const optionalDir = async (file: string) =>
 const products = ["thumb.png", "exports/figure.svg", "exports/figure.pdf"];
 // 只复用画廊的纯 XML 体检，不留源图、路径或记录。摘要始终来自本次磁盘读取。
 const galleryChecks = new Map<string, ReturnType<typeof checkXml>>();
-function galleryCheck(xml: string, digest: string, palette: string) {
-  const id = digest + ":" + palette;
+function galleryCheck(
+  xml: string,
+  digest: string,
+  palette: string,
+  profile?: string,
+  diagramType?: string,
+  track?: VisualTrack,
+) {
+  const id = [digest, palette, profile ?? "", diagramType ?? "", track ?? ""].join(":");
   const cached = galleryChecks.get(id);
   if (cached) return structuredClone(cached);
-  const check = checkXml(xml, palette);
+  const check = checkXml(xml, palette, { profile, diagramType, track });
   if (JSON.stringify(check).length <= 64 * 1024) {
     if (galleryChecks.size >= 256)
       galleryChecks.delete(galleryChecks.keys().next().value!);
@@ -198,6 +219,7 @@ const mutations = new Set([
   "add",
   "import",
   "update",
+  "patch",
   "save",
   "new",
   "adopt",
@@ -324,13 +346,26 @@ export async function library(
         // 体检、保护标志、展示内容和摘要来自同一份 XML。外部损坏只影响该图。
         let check, tip;
         try {
+          const checkOpts = {
+            profile: input.profile ?? row.profile,
+            diagramType: row.diagramType,
+            track: input.track ?? row.track,
+            targetWidthMm: input.targetWidthMm,
+          };
           check =
             action === "gallery"
-              ? galleryCheck(s.xml, s.actual, row.palette)
-              : checkXml(s.xml, row.palette);
+              ? galleryCheck(
+                  s.xml,
+                  s.actual,
+                  row.palette,
+                  row.profile,
+                  row.diagramType,
+                  row.track,
+                )
+              : checkXml(s.xml, row.palette, checkOpts);
           tip = nextFor(root, row.key, check, [...missing, ...stale], row.groups, manual);
         } catch (e) {
-          check = { valid: false, error: (e as Error).message };
+          check = { valid: false, gate: "fail" as const, error: (e as Error).message };
           tip = { next: "dashbear-diagram guide entry drawio-xml-craft" };
         }
         let lastCheckAt = row.lastCheckAt;
@@ -634,6 +669,19 @@ export async function library(
       const stored =
         sources && Object.hasOwn(sources, id) ? sources[id] : undefined;
       const variantSha256 = hash(xml);
+      const checkOpts = {
+        profile: s.record.profile,
+        diagramType: s.record.diagramType,
+        track: s.record.track,
+      };
+      const sourceCheck =
+        action === "compare"
+          ? checkXml(s.xml, s.record.palette, checkOpts)
+          : undefined;
+      const variantCheck =
+        action === "compare"
+          ? checkXml(xml, s.record.palette, checkOpts)
+          : undefined;
       return {
         xml,
         variantSha256,
@@ -641,6 +689,8 @@ export async function library(
         changed: !!stored && stored.variantSha256 !== variantSha256,
         sourceXml: s.xml,
         sourceSha256: s.actual,
+        ...(sourceCheck ? { sourceCheck: { gate: sourceCheck.gate, summary: sourceCheck.summary } } : {}),
+        ...(variantCheck ? { variantCheck: { gate: variantCheck.gate, summary: variantCheck.summary } } : {}),
       };
     }
     if (action === "compare") return compare(await state(required(key)));
@@ -663,20 +713,114 @@ export async function library(
       if (action === "group add" || action === "group remove")
         setGroup(required(input.group), key, action === "group remove");
       else if (action === "annotate") {
+        const normalizedProfile =
+          input.profile !== undefined ? normalizeProfile(input.profile) : undefined;
         const updated = {
           ...s.record!,
           ...Object.fromEntries(
             Object.entries(input).filter(
               ([k, v]) =>
-                ["title", "note", "chapter", "diagramType", "palette"].includes(
-                  k,
-                ) && v !== undefined,
+                [
+                  "title",
+                  "note",
+                  "tone",
+                  "track",
+                  "chapter",
+                  "diagramType",
+                  "palette",
+                ].includes(k) && v !== undefined,
             ),
           ),
+          ...(normalizedProfile !== undefined ? { profile: normalizedProfile } : {}),
           updatedAt: new Date().toISOString(),
         };
         getPalette(updated.palette);
         await atomic(s.rf, json(updated), s.raw);
+      } else if (action === "patch") {
+        if (!s.record || s.xml === null || s.actual === null)
+          throw Error("图示不存在 " + key);
+        if (input.baseSha256 && input.baseSha256 !== s.actual)
+          throw Error("源图已变化，baseSha256 不匹配，请重新核对 actualSha256");
+        if (!input.ops || !Array.isArray(input.ops) || !input.ops.length)
+          throw Error("缺少局部修图操作 ops");
+        const patched = applyXmlPatch(s.xml, input.ops);
+        quality = checkXml(patched.xml, s.record.palette, {
+          profile: s.record.profile,
+          diagramType: s.record.diagramType,
+          track: s.record.track,
+        });
+        if (input.variant) {
+          if (/^backup-/i.test(input.variant))
+            throw Error("backup- 为系统保留前缀");
+          await atomic(await variantPath(input.variant), patched.xml, null);
+          const variantSha256 = hash(patched.xml);
+          const variantSources = {
+            ...s.record.variantSources,
+            [variantId(input.variant)]: {
+              baseSha256: s.actual,
+              variantSha256,
+              rationale: `局部 patch（${patched.applied} 项修改）`,
+            },
+          };
+          await atomic(s.rf, json({ ...s.record, variantSources }), s.raw);
+          return {
+            key,
+            variant: input.variant,
+            variantSha256,
+            baseSha256: s.actual,
+            applied: patched.applied,
+            touchedCellIds: patched.touchedCellIds,
+            check: quality,
+            path: "diagrams/items/" + key + "/variants/" + input.variant + ".drawio",
+          };
+        }
+        if (s.protected && !input.force) {
+          const next = protectedNext(root, key);
+          throw Object.assign(
+            Error("源图受人工精修或外部修改保护，拒绝直接 patch 覆盖。请另存变体 " + next),
+            { next },
+          );
+        }
+        const now = new Date().toISOString();
+        const history = s.record.history.slice();
+        if (input.force) {
+          const backup = "backup-" + now.replace(/[:.]/g, "-");
+          await atomic(await variantPath(backup), s.xml, null);
+          history.push({
+            at: now,
+            backup: "variants/" + backup + ".drawio",
+            contentSha256: s.actual,
+            editedBy: s.record.editedBy,
+          });
+          const saved = json({ ...s.record, history });
+          await atomic(s.rf, saved, s.raw);
+          s.raw = saved;
+        }
+        const nextSha = hash(patched.xml);
+        const record = meta.parse({
+          ...s.record,
+          editedBy: "ai",
+          contentSha256: nextSha,
+          updatedAt: now,
+          history,
+        });
+        await atomic(s.xf, patched.xml, s.xml);
+        await atomic(s.rf, json(record), s.raw);
+        const readmeFile = await item(key, "README.md");
+        const existingReadme = await read(readmeFile);
+        if (existingReadme !== null) {
+          const entry = `${now.slice(0, 10)} 局部 patch ${patched.applied} 处（${patched.touchedCellIds.slice(0, 6).join(", ")}）`;
+          await atomic(readmeFile, appendEvolutionEntry(existingReadme, entry), existingReadme);
+        }
+        receipt = {
+          key,
+          applied: patched.applied,
+          touchedCellIds: patched.touchedCellIds,
+          actualSha256: nextSha,
+          record,
+          check: quality,
+          path: "diagrams/items/" + key + "/diagram.drawio",
+        };
       } else {
         const proposal =
           action === "variant promote" || action === "adopt"
@@ -693,7 +837,17 @@ export async function library(
             throw Error("候选基于旧版，仅供对照，请根据最新主图重做");
         }
         const xml = proposal?.xml ?? required(input.xml);
-        quality = checkXml(xml, input.palette ?? s.record?.palette ?? current);
+        const resolvedPalette = input.palette ?? s.record?.palette ?? current;
+        const resolvedProfile =
+          input.profile !== undefined
+            ? normalizeProfile(input.profile)
+            : s.record?.profile;
+        const resolvedTrack = input.track ?? s.record?.track;
+        quality = checkXml(xml, resolvedPalette, {
+          profile: resolvedProfile,
+          diagramType: input.diagramType ?? s.record?.diagramType,
+          track: resolvedTrack,
+        });
         const variant =
           action === "variant add" ? required(input.name) : input.variant;
         if (variant) {
@@ -758,8 +912,15 @@ export async function library(
           title: input.title ?? s.record?.title ?? key,
           diagramType: input.diagramType ?? s.record?.diagramType ?? "other",
           note: input.note ?? s.record?.note ?? "",
+          ...(input.tone !== undefined
+            ? { tone: input.tone }
+            : s.record?.tone !== undefined
+              ? { tone: s.record.tone }
+              : {}),
+          ...(resolvedProfile !== undefined ? { profile: resolvedProfile } : {}),
+          ...(resolvedTrack !== undefined ? { track: resolvedTrack } : {}),
           chapter: input.chapter ?? s.record?.chapter ?? "",
-          palette: getPalette(input.palette ?? s.record?.palette ?? current).id,
+          palette: getPalette(resolvedPalette).id,
           editedBy: human ? "human" : "ai",
           contentSha256: hash(xml),
           updatedAt: now,

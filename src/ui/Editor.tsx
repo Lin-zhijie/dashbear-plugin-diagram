@@ -16,6 +16,109 @@ const blank =
   '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
 type Draft = Pick<Row, "key" | "title" | "diagramType" | "palette"> &
   Partial<Row>;
+async function loadResearchStencils(): Promise<unknown[] | null> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 1500);
+    const res = await fetch("./stencils/dashbear-research.xml", {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const text = await res.text();
+    const m = /<mxlibrary>([\s\S]*?)<\/mxlibrary>/i.exec(text);
+    if (!m) return null;
+    const parsed = JSON.parse(m[1]);
+    return Array.isArray(parsed) && parsed.length ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildThemeEditorConfig(
+  palette: Palette,
+  stencils: unknown[] | null,
+) {
+  const c = palette.colors;
+  const t = palette.tokens;
+  const surface = t?.surface ?? c.surface ?? "#FFFFFF";
+  const surfaceAlt = t?.surfaceAlt ?? "#F8FAFC";
+  const border = t?.border ?? c.border ?? "#334155";
+  const borderMuted = t?.borderMuted ?? "#94A3B8";
+  const text = t?.text ?? c.text ?? "#0F172A";
+  const primary = t?.primary ?? c.primary ?? "#1D4ED8";
+  const primaryTint = t?.primaryTint ?? "#EFF6FF";
+  const secondary = t?.secondary ?? c.secondary ?? "#0F766E";
+  const secondaryTint = t?.secondaryTint ?? "#F0FDFA";
+  const accent = t?.accent ?? c.accent ?? "#D97706";
+  const accentTint = t?.accentTint ?? "#FFFBEB";
+  const warning = t?.warning ?? c.warning ?? "#DC2626";
+  const warningTint = t?.warningTint ?? "#FEF2F2";
+  const tagFill = t?.tagFill ?? "#FEF08A";
+  const tagText = t?.tagText ?? text;
+  const busFill = t?.busFill ?? "#CBD5E1";
+  const busStroke = t?.busStroke ?? border;
+
+  // 保持 presetColors 前 8 位对应 palette.colors，确保首色为主色并补齐 Theme v2 浅底与总线色槽。
+  const rawPreset = [
+    ...Object.values(c),
+    surfaceAlt,
+    primaryTint,
+    secondaryTint,
+    accentTint,
+    warningTint,
+    tagFill,
+    busFill,
+    borderMuted,
+  ];
+  const presetColors = [
+    ...new Set(rawPreset.map((hex) => hex.replace(/^#/, "").toUpperCase())),
+  ];
+
+  // 干净科研配色预设：淘汰高饱和重底，按白底黑框 / 浅 tint 深边 / 高亮浮签 / 总线灰分层。
+  const defaultColorSchemes = [
+    [
+      { fill: surface, stroke: border, font: text },
+      { fill: surfaceAlt, stroke: borderMuted, font: text },
+      { fill: primaryTint, stroke: primary, font: text },
+      { fill: secondaryTint, stroke: secondary, font: text },
+      { fill: accentTint, stroke: accent, font: text },
+      { fill: warningTint, stroke: warning, font: text },
+      { fill: tagFill, stroke: border, font: tagText },
+      { fill: busFill, stroke: busStroke, font: text },
+    ],
+  ];
+
+  return {
+    compressXml: false,
+    presetColors,
+    defaultColorSchemes,
+    ...(stencils
+      ? {
+          libraries: [
+            {
+              title: { main: "DashBear 科研元件" },
+              entries: [
+                {
+                  id: "dashbear-research",
+                  title: { main: "科研软装原语 (13)" },
+                  libs: [
+                    {
+                      title: { main: "科研软装原语 (13)" },
+                      data: stencils,
+                      expand: true,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          defaultLibraries: "dashbear-research;general;basic;arrows2",
+        }
+      : {}),
+  };
+}
+
 export function Editor({
   draft,
   palette,
@@ -191,7 +294,7 @@ export function Editor({
     save.current = capture;
     async function persist(d: { xml: string }) {
       clearTimeout(watch);
-      const { key, title, diagramType } = draft;
+      const { key, title, diagramType, tone, profile, track } = draft;
       const seq = capturedSequence;
       const doc = new DOMParser().parseFromString(d.xml, "application/xml");
       if (
@@ -203,7 +306,16 @@ export function Editor({
         expect ? "diagram.save" : "diagram.new",
         expect
           ? { key, xml: d.xml, expectSha256: expect }
-          : { key, title, diagramType, palette: palette.id, xml: d.xml },
+          : {
+              key,
+              title,
+              diagramType,
+              palette: palette.id,
+              ...(tone ? { tone } : {}),
+              ...(profile ? { profile } : {}),
+              ...(track ? { track } : {}),
+              xml: d.xml,
+            },
       );
       expect = result.record.contentSha256;
       latest.current = { ...draft, actualSha256: expect, xml: d.xml };
@@ -227,6 +339,7 @@ export function Editor({
         capture();
       }
     }
+    const stencilPromise = loadResearchStencils();
     function message(e: MessageEvent) {
       if (
         e.source !== frame.current?.contentWindow ||
@@ -257,22 +370,12 @@ export function Editor({
           } catch {
             // 不支持本地插件回调的编辑器仍可使用保存与导出协议。
           }
-          const colors = Object.values(palette.colors);
-          const config = {
-            compressXml: false,
-            presetColors: colors.map((c) => c.slice(1)),
-            defaultColorSchemes: [
-              colors.map((fill, i) => ({
-                fill,
-                stroke: palette.colors.border,
-                font: [0, 1, 3, 4, 6, 7].includes(i)
-                  ? "#ffffff"
-                  : palette.colors.text,
-              })),
-            ],
-          };
-          post({ action: "configure", config });
-          setStage("configure");
+          void stencilPromise.then((stencils) => {
+            if (disposed) return;
+            const config = buildThemeEditorConfig(palette, stencils);
+            post({ action: "configure", config });
+            setStage("configure");
+          });
           break;
         }
         case "init":

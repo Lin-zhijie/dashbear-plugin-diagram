@@ -44,8 +44,11 @@ import {
   invoke,
   switchRoot,
   labels,
+  profileLabels,
+  profileToDiagramType,
   type Palette,
   type Row,
+  type TemplateDescriptor,
 } from "./bridge";
 import { Editor } from "./Editor";
 import { Drawer } from "./Drawer";
@@ -55,8 +58,9 @@ import {
   previewFile,
   Swatch,
   PalettePicker,
-  paletteName,
-  density,
+  paletteTitle,
+  gateMeta,
+  resolveGate,
   example,
   type Group,
 } from "./Figure";
@@ -114,6 +118,10 @@ function App() {
     [draft, setDraft] = useState<Draft>();
   const busy = !!operation;
   const [modal, setModal] = useState(""),
+    [templates, setTemplates] = useState<TemplateDescriptor[]>([]),
+    [newProfile, setNewProfile] = useState("architecture"),
+    [newTemplate, setNewTemplate] = useState(""),
+    [newTone, setNewTone] = useState(""),
     [showFilters, setShowFilters] = useState(() => window.innerWidth >= 920),
     [list, setList] = useState(false),
     [sort, setSort] = useState("title");
@@ -132,6 +140,18 @@ function App() {
     if (!draft && gallery.current)
       gallery.current.scrollTop = lastScroll.current;
   }, [draft]);
+  useEffect(() => {
+    if (modal !== "新建图示" || templates.length) return;
+    let live = true;
+    invoke<{ templates: TemplateDescriptor[] }>("template.list")
+      .then((res) => {
+        if (live && Array.isArray(res.templates)) setTemplates(res.templates);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [modal, templates.length]);
   useEffect(() => {
     if (!message) return;
     const t = setTimeout(() => setMessage(""), 5000);
@@ -323,17 +343,25 @@ function App() {
           (!/\.drawio$/i.test(source.name) || source.size > 8 * 1024 * 1024)
         )
           throw Error("请选择 8 MiB 以内的 .drawio 文件");
+        const targetPalette = get(active);
         const xml = source
           ? new TextDecoder("utf-8", { fatal: true }).decode(
               await source.arrayBuffer(),
             )
-          : example(get(active));
+          : example(targetPalette);
         const key = "fig-" + crypto.randomUUID().slice(0, 12);
         await invoke(source ? "diagram.new" : "diagram.create", {
           key,
-          title: source?.name.replace(/\.drawio$/i, "") || "双分支特征融合架构",
+          title: source?.name.replace(/\.drawio$/i, "") || "跨尺度特征协同架构",
           diagramType: source ? "other" : "architecture",
           palette: active,
+          ...(source
+            ? {}
+            : {
+                profile: "architecture",
+                track: targetPalette?.track || "paper-arch",
+                tone: "素白三域真嵌套架构，宽特征总线串联张量阵列与稀疏门控焦点。",
+              }),
           xml,
         });
         clear();
@@ -345,7 +373,7 @@ function App() {
   const filters = [
     group,
     labels[type],
-    paletteName[palette],
+    palette ? paletteTitle(get(palette), palette) : "",
     state,
     query,
   ].filter(Boolean);
@@ -492,7 +520,12 @@ function App() {
         <button
           className="primary"
           disabled={!active || busy}
-          onClick={() => setModal("新建图示")}
+          onClick={() => {
+            setNewProfile("architecture");
+            setNewTemplate("");
+            setNewTone("");
+            setModal("新建图示");
+          }}
         >
           <Plus />
           新建图示
@@ -583,7 +616,7 @@ function App() {
                   onClick={() => setPalette(palette === p.id ? "" : p.id)}
                 >
                   <Swatch palette={p} />
-                  {paletteName[p.id]}
+                  {paletteTitle(p)}
                   <span>{rows.filter((r) => r.palette === p.id).length}</span>
                 </button>
               ))}
@@ -705,9 +738,14 @@ function App() {
                         {r.editedBy === "human" ? "人工精修" : "外部修改"}
                       </small>
                     ) : (
-                      <small>
-                        {r.check.error ? "检查 XML" : "密度 " + density(r)}
-                      </small>
+                      (() => {
+                        const g = gateMeta[resolveGate(r)];
+                        return (
+                          <span className={`gate-badge compact ${g.tone}`}>
+                            {r.check.error ? "XML错误" : g.label}
+                          </span>
+                        );
+                      })()
                     )}
                     {!!r.variantCount && (
                       <small title="变体数量">
@@ -744,6 +782,9 @@ function App() {
             key={[
               current.key,
               current.title,
+              current.tone || "",
+              current.profile || "",
+              current.track || "",
               current.chapter,
               current.note,
               current.diagramType,
@@ -772,6 +813,7 @@ function App() {
       {modal && (
         <div className="shade">
           <form
+            className={modal === "新建图示" ? "create-modal" : ""}
             aria-label={modal}
             onKeyDown={(e) => {
               if (e.key === "Escape") setModal("");
@@ -799,11 +841,54 @@ function App() {
                   setMessage("标识已存在");
                   return;
                 }
+                const chosenProfile = values.profile || "architecture";
+                const chosenPalette = values.palette || active;
+                const chosenTone = (values.tone || "").trim();
+                const chosenTemplate = values.template || "";
+                const chosenDiagramType =
+                  values.diagramType ||
+                  profileToDiagramType[chosenProfile] ||
+                  "architecture";
+                const themeTrack = get(chosenPalette)?.track || "paper-arch";
+                if (chosenTemplate) {
+                  setModal("");
+                  void run(async () => {
+                    const rendered = await invoke<{
+                      xml: string;
+                      title: string;
+                      diagramType: string;
+                      theme: string;
+                      profile: string;
+                      track: string;
+                      tone: string;
+                    }>("template.init", {
+                      template: chosenTemplate,
+                      theme: chosenPalette,
+                      profile: chosenProfile,
+                      title: values.title,
+                      ...(chosenTone ? { tone: chosenTone } : {}),
+                    });
+                    setDraft({
+                      key: values.key,
+                      title: values.title || rendered.title,
+                      diagramType: rendered.diagramType || chosenDiagramType,
+                      palette: rendered.theme || chosenPalette,
+                      profile: rendered.profile || chosenProfile,
+                      track: rendered.track || themeTrack,
+                      tone: chosenTone || rendered.tone,
+                      xml: rendered.xml,
+                    });
+                  });
+                  return;
+                }
                 setDraft({
                   key: values.key,
                   title: values.title,
-                  diagramType: values.diagramType,
-                  palette: values.palette,
+                  diagramType: chosenDiagramType,
+                  palette: chosenPalette,
+                  profile: chosenProfile,
+                  track: themeTrack,
+                  ...(chosenTone ? { tone: chosenTone } : {}),
                 });
               }
               setModal("");
@@ -837,7 +922,7 @@ function App() {
                     name="title"
                     autoFocus
                     required
-                    placeholder="例如 多尺度特征融合架构"
+                    placeholder="例如 800G 智能网卡微架构"
                   />
                 </label>
                 <label>
@@ -849,26 +934,70 @@ function App() {
                     pattern={String.raw`[\p{L}\p{N}_\-][\p{L}\p{N}_.\-]{0,119}`}
                   />
                 </label>
+                <div className="form-row">
+                  <label>
+                    图类 Profile（8 类）
+                    <select
+                      name="profile"
+                      value={newProfile}
+                      onChange={(e) => setNewProfile(e.target.value)}
+                    >
+                      {Object.entries(profileLabels).map(([id, v]) => (
+                        <option key={id} value={id}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Theme v2 主题
+                    <select name="palette" defaultValue={active}>
+                      {palettes.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {paletteTitle(p)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 <label>
-                  图类型
-                  <select name="diagramType">
-                    {Object.entries(labels).map(([id, v]) => (
-                      <option key={id} value={id}>
-                        {v}
+                  科研骨架模板（10 套 + 空白）
+                  <select
+                    name="template"
+                    value={newTemplate}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setNewTemplate(nextId);
+                      const tpl = templates.find((t) => t.id === nextId);
+                      if (tpl) {
+                        setNewProfile(tpl.profile);
+                        if (!newTone.trim()) setNewTone(tpl.defaultTone);
+                      }
+                    }}
+                  >
+                    <option value="">空白画布（从零绘制）</option>
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} [{t.profile}]
                       </option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  学术色板
-                  <select name="palette" defaultValue={active}>
-                    {palettes.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {paletteName[p.id]}
-                      </option>
-                    ))}
-                  </select>
+                  一句话绘图基调（Tone · 一图一精灵）
+                  <textarea
+                    name="tone"
+                    rows={2}
+                    value={newTone}
+                    onChange={(e) => setNewTone(e.target.value)}
+                    placeholder="20–50 字：配色基调 + 结构隐喻 + 主视觉动线 + 唯一焦点"
+                  />
                 </label>
+                <input
+                  type="hidden"
+                  name="diagramType"
+                  value={profileToDiagramType[newProfile] || "architecture"}
+                />
               </>
             )}
             <button className="primary" type="submit">

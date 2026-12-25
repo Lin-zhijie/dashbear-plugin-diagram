@@ -1,4 +1,5 @@
-"""只从父进程指定的临时回环源加载编辑器。XML 通过 stdin 进入，结果从 stdout 返回。"""
+"""只从父进程指定的临时回环源加载编辑器。XML 通过 stdin 进入，结果从 stdout 返回。
+支持可选 grayscale（去色灰度核验 PNG）与 targetWidthMm（按目标印刷栏宽 300 DPI 等比缩印 PNG）。"""
 import base64
 import json
 import sys
@@ -8,6 +9,10 @@ from playwright.sync_api import sync_playwright
 
 def render(job):
     base = job["base"]
+    formats = list(job["formats"])
+    grayscale = bool(job.get("grayscale", False))
+    target_width_mm = job.get("targetWidthMm")
+    need_svg = ("svg" in formats) or ("pdf" in formats) or grayscale or bool(target_width_mm)
     blocked = []
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--disable-background-networking", "--disable-component-update", "--disable-sync"])
@@ -27,11 +32,13 @@ def render(job):
         page.on("pageerror", lambda e: print(str(e)[:300], file=sys.stderr))
         page.goto(base + "/")
         # 通过 draw.io 的嵌入协议导出，让图形和浏览器编辑器共用布局算法。
-        result = page.evaluate("""async ({xml,formats})=>{
+        result = page.evaluate("""async ({xml,formats,needSvg})=>{
          const f=document.createElement("iframe"), results={}
          let pending,done
          function send(data){f.contentWindow.postMessage(JSON.stringify(data),location.origin)}
-         const queue=["svg","png"].filter(t=>formats.includes(t)||t==="svg"&&formats.includes("pdf"))
+         const queue=[]
+         if(needSvg)queue.push("svg")
+         if(formats.includes("png"))queue.push("png")
          return new Promise((resolve,reject)=>{
            const timer=setTimeout(()=>reject(Error("draw.io 渲染超时 "+(pending||"init"))),30000)
            function next(){
@@ -55,21 +62,55 @@ def render(job):
            f.src="/editor/index.html?embed=1&proto=json&configure=1&offline=1&spin=1&ui=min&lang=zh&plugins=0"
            document.body.append(f)
          })
-        }""", job)
-        if "pdf" in job["formats"]:
-            # SVG 作为不可执行的图片排版，按实际边界打印；不用整页截图替代矢量文件。
+        }""", {"xml": job["xml"], "formats": formats, "needSvg": need_svg})
+
+        review_files = {}
+        if "pdf" in formats or grayscale or target_width_mm:
             sheet = context.new_page()
             sheet.goto(base + "/")
-            width, height = sheet.evaluate("""async src=>{
-              document.body.style.margin="0"
-              const img=new Image();img.src=src;await img.decode()
-              img.style.display="block";document.body.appendChild(img)
-              return [img.naturalWidth,img.naturalHeight]
-            }""", result["svg"])
-            pdf = sheet.pdf(width=f"{width}px", height=f"{height}px", print_background=True, page_ranges="1")
-            result["pdf"] = "data:application/pdf;base64," + base64.b64encode(pdf).decode()
+            if "pdf" in formats:
+                width, height = sheet.evaluate("""async src=>{
+                  document.body.style.margin="0"
+                  const img=new Image();img.src=src;await img.decode()
+                  img.style.display="block";document.body.appendChild(img)
+                  return [img.naturalWidth,img.naturalHeight]
+                }""", result["svg"])
+                pdf = sheet.pdf(width=f"{width}px", height=f"{height}px", print_background=True, page_ranges="1")
+                result["pdf"] = "data:application/pdf;base64," + base64.b64encode(pdf).decode()
+
+            if grayscale:
+                review_files["grayscale"] = sheet.evaluate("""async src=>{
+                  const img=new Image();img.src=src;await img.decode()
+                  const w=Math.max(1,Math.round(img.naturalWidth*2))
+                  const h=Math.max(1,Math.round(img.naturalHeight*2))
+                  const c=document.createElement("canvas");c.width=w;c.height=h
+                  const ctx=c.getContext("2d")
+                  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,w,h)
+                  ctx.filter="grayscale(100%)"
+                  ctx.drawImage(img,0,0,w,h)
+                  return c.toDataURL("image/png")
+                }""", result["svg"])
+
+            if target_width_mm:
+                target_px = max(120, round(float(target_width_mm) / 25.4 * 300))
+                review_files["printScale"] = sheet.evaluate("""async ({src,targetPx})=>{
+                  const img=new Image();img.src=src;await img.decode()
+                  const scale=targetPx/Math.max(1,img.naturalWidth)
+                  const w=targetPx
+                  const h=Math.max(1,Math.round(img.naturalHeight*scale))
+                  const c=document.createElement("canvas");c.width=w;c.height=h
+                  const ctx=c.getContext("2d")
+                  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,w,h)
+                  ctx.drawImage(img,0,0,w,h)
+                  return c.toDataURL("image/png")
+                }""", {"src": result["svg"], "targetPx": target_px})
+
         browser.close()
-        return {"files": {k: result[k] for k in job["formats"]}, "blocked": len(blocked)}
+        return {
+            "files": {k: result[k] for k in formats},
+            "reviewFiles": review_files,
+            "blocked": len(blocked),
+        }
 
 
 if __name__ == "__main__":

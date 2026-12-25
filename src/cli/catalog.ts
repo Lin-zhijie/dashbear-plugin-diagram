@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { kind } from "../application/library.js";
+import { PROFILES } from "../core/diagram-check.js";
+import { TRACKS } from "../core/palettes.js";
 import { segment } from "../core/storage.js";
 import type { CliCatalog } from "@dashbear/plugin-sdk";
 
@@ -8,13 +10,22 @@ const text = z.string().trim().min(1),
   file = text.describe("UTF-8 未压缩 XML 文件");
 const group = text.describe("分组名"),
   name = text.describe("变体名"),
-  palette = text.describe("色板 ID");
+  palette = text.describe("主题 / 色板 ID");
+const profileEnum = z
+  .enum([...PROFILES, "flow", "structure"])
+  .describe("科研图类 profile（8 精细分型 + flow/structure 兼容别名）");
+const trackEnum = z
+  .enum(TRACKS)
+  .describe("发表视觉赛道（proposal-clean | paper-arch | journal-mechanism）");
 const edit = {
   chapter: z.string().optional(),
   title: text.optional(),
   diagramType: kind.optional(),
   palette: palette.optional(),
   note: z.string().optional(),
+  tone: z.string().optional().describe("一句话绘图基调（一图一精灵）"),
+  profile: profileEnum.optional(),
+  track: trackEnum.optional(),
 };
 const force = z.boolean().optional().describe("先备份并记录历史再替换");
 const save = {
@@ -57,16 +68,98 @@ export const commands: Record<string, ReturnType<typeof cmd>> = {
     { ...save, variant: name.optional() },
     "--key fig1 --file main.drawio",
   ),
-  check: cmd("按页体检并统计课题分布", {
-    key: key.optional(),
-    file: file.optional(),
-    palette: palette.optional(),
-  }),
+  patch: cmd(
+    "按 cellId 增量局部修图",
+    {
+      key,
+      ops: text.describe("PatchOp JSON 数组字符串或 JSON 文件路径"),
+      baseSha256: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional()
+        .describe("乐观锁：源图 actualSha256"),
+      variant: name.optional().describe("写入变体而非覆盖主图"),
+      force,
+    },
+    "--key fig1 --ops patch.json",
+  ),
+  check: cmd(
+    "按图类差异化硬门禁体检并统计课题分布",
+    {
+      key: key.optional(),
+      file: file.optional(),
+      palette: palette.optional(),
+      profile: profileEnum.optional(),
+      track: trackEnum.optional(),
+      targetWidthMm: z
+        .number()
+        .positive()
+        .optional()
+        .describe("目标排版栏宽 mm（89 单栏 / 160 A4 通栏 / 183 双栏）"),
+      strict: z
+        .boolean()
+        .optional()
+        .describe("严格门禁模式：gate=fail 时退出码为 2"),
+    },
+    "--key fig1 --strict",
+  ),
   list: cmd("列出图示", filter),
   find: cmd("按关键词搜索", { ...filter, query: text }, "--query fig"),
   show: cmd("读取源图和体检", { key }, "--key fig1"),
   sync: cmd("按磁盘重建索引", {}),
   annotate: cmd("修改图示元数据", { key, ...edit }, "--key fig1 --note draft"),
+  "template list": cmd("列出科研骨架模板", {
+    profile: profileEnum.optional(),
+  }),
+  "template init": cmd(
+    "从科研骨架模板初始化可编辑 draw.io",
+    {
+      template: text.describe("模板 ID"),
+      theme: palette.optional().describe("ThemeSpec v2 主题 ID"),
+      tone: z.string().optional().describe("一句话绘图基调"),
+      profile: profileEnum.optional(),
+      track: trackEnum.optional(),
+      out: text.optional().describe("写出到指定 .drawio 文件路径"),
+      key: key.optional().describe("直接入库建图时的稳定图示标识"),
+      title: text.optional().describe("图示标题"),
+    },
+    "--template hardware-bus-microarch --theme paper-arch",
+  ),
+  "primitive list": cmd("列出可编辑科研软装原语", {
+    category: text.optional().describe("按类别过滤：flow|hardware|structure|mechanism|annotation"),
+  }),
+  "primitive emit": cmd(
+    "生成单个科研软装原语 XML",
+    {
+      name: text.describe("原语名称（如 blockArrow / systemBus / microGrid）"),
+      theme: palette.optional().describe("主题 ID"),
+      label: z.string().optional().describe("主标签文字"),
+      params: z.string().optional().describe("JSON 格式扩展参数"),
+      out: text.optional().describe("可选输出文件路径"),
+      fragment: z.boolean().optional().describe("仅输出 mxCell 片段而非完整 mxfile"),
+    },
+    "--name blockArrow --theme proposal-clean",
+  ),
+  compile: cmd(
+    "将 DiagramIR v1 经 ELK/专用布局引擎编译为可编辑 draw.io",
+    {
+      ir: text.describe("DiagramIR v1 JSON 文件路径或内联 JSON"),
+      out: text.optional().describe("输出 .drawio 文件路径"),
+      engine: z
+        .enum([
+          "auto",
+          "elk",
+          "elk-layered",
+          "band-stack",
+          "bus-microarch",
+          "mirror-compare",
+        ])
+        .optional()
+        .describe("布局引擎选择"),
+      strictBudget: z.boolean().optional().describe("字数超预算时直接中止编译"),
+    },
+    "--ir spec.ir.json --out draft.drawio",
+  ),
   "variant list": cmd("列出变体", { key }, "--key fig1"),
   "variant add": cmd(
     "排他保存变体",
@@ -102,23 +195,49 @@ export const commands: Record<string, ReturnType<typeof cmd>> = {
     { group, key },
     "--group paper --key fig1",
   ),
-  "palette list": cmd("列出学术配色", {}),
-  "palette show": cmd("查看色位", { palette: palette.optional() }),
+  "palette list": cmd("列出学术配色与 Theme v2 主题", {}),
+  "palette show": cmd("查看色位与语义 Token", { palette: palette.optional() }),
   "palette set": cmd(
     "设置新图默认色板",
     { palette },
-    "--palette paul-tol-bright",
+    "--palette paper-arch",
   ),
   render: cmd(
-    "离线生成 PNG、SVG、PDF",
+    "离线生成 PNG、SVG、PDF 及灰度/栏宽评审图",
     {
       key: key.optional(),
       formats: text.optional().describe("png,svg,pdf 的逗号分隔子集"),
       variant: name.optional(),
       allStale: z.boolean().optional().describe("批量补齐缺失和过期导出"),
+      grayscale: z.boolean().optional().describe("同步输出灰度核验 PNG 至 reviews/"),
+      targetWidthMm: z
+        .number()
+        .positive()
+        .optional()
+        .describe("按目标栏宽 mm 300 DPI 缩印核验图至 reviews/"),
     },
     "fig1 --formats png,svg,pdf",
   ),
+  "review record": cmd(
+    "记录 PaperBanana 四维目视评审与双测结论",
+    {
+      key,
+      faithfulness: z.number().min(1).max(5).describe("忠实度 1-5"),
+      conciseness: z.number().min(1).max(5).describe("简洁度 1-5"),
+      readability: z.number().min(1).max(5).describe("可读性 1-5"),
+      aesthetics: z.number().min(1).max(5).describe("美学一致性 1-5"),
+      threeSecondScan: z.boolean().optional().describe("3 秒扫读测试通过"),
+      textStripTest: z.boolean().optional().describe("文字剥离测试通过"),
+      grayscaleCheck: z.boolean().optional().describe("灰度可读核验通过"),
+      round: z.number().int().min(1).max(10).optional().describe("当前评审轮次（建议 T<=3）"),
+      reviewer: z.enum(["agent-self", "vlm-critic", "human"]).optional(),
+      verdict: z.enum(["approve", "revise"]).optional(),
+      notes: z.string().optional(),
+      actionItems: z.string().optional().describe("待修项 JSON 数组或分号分隔列表"),
+    },
+    "--key fig1 --faithfulness 5 --conciseness 4 --readability 5 --aesthetics 4",
+  ),
+  "review show": cmd("查看图示视觉评审记录", { key }, "--key fig1"),
 };
 export const hasCommand = (name: string) => Object.hasOwn(commands, name);
 export function schemaFor(name: string) {

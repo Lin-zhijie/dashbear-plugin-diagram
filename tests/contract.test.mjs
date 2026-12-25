@@ -70,7 +70,7 @@ test("SDK 实例、唯一引导工具及 L2 字符上限", async (t) => {
     );
     assert.ok(guide.philosophy.length <= 2500);
     assert.ok(JSON.stringify(guide.entryIndex).length <= 2000);
-    assert.equal(guide.entryIndex.length, 5);
+    assert.equal(guide.entryIndex.length, 9);
     for (const row of guide.entryIndex)
       assert.deepEqual(Object.keys(row), [
         "id",
@@ -119,7 +119,22 @@ test("CLI 目录、参数类型、示例与 JSON Schema 同源", async () => {
     JSON.parse(await fs.readFile("dist/cli/catalog.json", "utf8")),
     catalog,
   );
-  assert.equal(catalog.commands.length, 24);
+  assert.equal(catalog.commands.length, 32);
+  for (const required of [
+    "template list",
+    "template init",
+    "primitive list",
+    "primitive emit",
+    "compile",
+    "patch",
+    "review record",
+    "review show",
+  ]) {
+    assert.ok(
+      catalog.commands.some((row) => row.command === required),
+      `缺少新版 CLI 命令 ${required}`,
+    );
+  }
   assert.equal(scopedCatalog(false), catalog);
   assert.deepEqual(
     scopedCatalog(true).commands.map((row) => row.command),
@@ -184,7 +199,7 @@ test("实跑 CLI，强制更新留备份，render 参数校验", async (t) => {
     );
   const file = path.join(root, "in.drawio");
   await fs.writeFile(file, xml);
-  assert.equal(run("--help").catalog.commands.length, 24);
+  assert.equal(run("--help").catalog.commands.length, 32);
   assert.ok(
     run("--help").catalog.commands.some((row) => row.command === "doctor"),
   );
@@ -195,7 +210,12 @@ test("实跑 CLI，强制更新留备份，render 参数校验", async (t) => {
   );
   assert.match(boot.cli.help, /^node '.+[\\/]cli[\\/]main\.js' --help --json$/);
   assert.match(boot.cli.hint, /schema/);
-  assert.equal(run("check", "--file", file).pages[0].nodes, 2);
+  const checkedFile = run("check", "--file", file);
+  assert.equal(checkedFile.pages[0].nodes, 2);
+  assert.ok(["pass", "warn", "fail"].includes(checkedFile.gate));
+  assert.ok(typeof checkedFile.profile === "string");
+  assert.ok(typeof checkedFile.summary?.whitespaceRatio === "number");
+  assert.ok(Array.isArray(checkedFile.issues));
   run("import", "--key=fig1", "--file", file);
   const base = run("show", "--key=fig1").actualSha256;
   const proposal = run(

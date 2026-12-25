@@ -42,7 +42,8 @@ export async function serveStatic(
     !editor &&
     (onlyEditor ||
       (!["/", "/index.html", "/THIRD_PARTY_NOTICES.md"].includes(route) &&
-        !route.startsWith("/assets/")))
+        !route.startsWith("/assets/") &&
+        !route.startsWith("/stencils/")))
   )
     return false;
   const parts = (route === "/" ? "index.html" : route.slice(1)).split("/");

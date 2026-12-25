@@ -9,40 +9,96 @@ import { scopedCatalog } from "../cli/catalog.js";
 import type { PluginGuidanceSnapshot, PluginMode } from "@dashbear/plugin-sdk";
 
 const method = [
-  "绘图台通过 1 个引导 MCP 工具 diagram_get_guidance 暴露原则与专题，全部建图、改图、变体、体检与渲染操作统一走 dashbear-diagram CLI（首次使用或版本变化先运行 cli.help 核对配套命令入口与完整参数，避免命中 PATH 旧版）。",
-  "创作原则：先写一句读者要看懂的核心结论；产出未压缩可编辑 draw.io XML；采用色盲友好、高对比的少量语义色并辅以形状/线型/标签；约 75% 信息密度为试排参考；复杂主题尝试 3–5 种不同构图并保留候选变体。",
-  "命令分组速查（精确列表见 cli.commands，参数查 schema <命令> --json）：读写查询 create / add / import / update / list / find / show / annotate / sync；变体 variant list / add / promote；体检与渲染 check / render；分组与色板 group * / palette *；引导 guide / schema。",
-  "改已有图流程：先读该图目录 diagrams/items/<key>/README.md 与 record.json，并用 show --key <key> --json 核对已保存主图的 actualSha256、页和选区（页面提问不含画布未保存草稿）；将修改写入草稿后用 variant add --key <key> --name <名称> --file <草稿> --base-sha256 <读取时的actualSha256> --rationale <改动原因> 另存候选（自动记录至 variantSources 并追加 README.md 演进日志），提醒用户在「对照变体」检查并采用。按 entryIndex 选读专题。",
+  "绘图台通过唯一引导 MCP 工具 diagram_get_guidance 暴露原则与 9 篇专题，全部建图、模板、编译、原语、补丁、门禁、评审与渲染操作统一走 dashbear-diagram CLI（首次使用或版本变化先跑 cli.help 核对配套入口，参数查 schema <命令> --json）。",
+  "一图一精灵（Tone 前置）与 8×3 分型：动笔前必先立 1 句核心图注与 1 句独一无二的「绘图基调（tone，20–50 字，同时钉死①配色基调②结构隐喻③架构/流水动线④唯一视觉焦点）」，经 create --tone / template init --tone / spec.ir.json 落盘，严禁两图共用模板腔。按图类显式选 --profile（flowchart/architecture/microarch/mechanism/timeline/roadmap/comparison/model）与发表赛道 --track（proposal-clean/paper-arch/journal-mechanism），差异化施规绝不一刀切。",
+  "反思前置 · 绘前五戒：①戒文字墙（叶节点短词 ≤8–14 字，禁整句、>2 条 bullet 墙与顶栏 Banner/胶囊，解释进图题）；②戒彩虹卡与糖果风（80–90% 素白/极浅灰，有彩填色 ≤3 色；重点研发/重大工程申报书禁嫩绿/粉底/荧光黄/亮紫/亮橙/大圆角气泡，主干用纯白+炭黑冷灰+公务深蓝，深红仅作边框/红线；microarch 允功能域四色守恒）；③戒伪容器与纯圆角矩形堆砌（过 Container Test，域框必用 container=1 真嵌套 ≤3 层）；④戒蚂蚁字（论文 89/183mm 保等效字号 ≥6pt；申报书 Word 160mm 画布收紧 760–960px、字号 14–16px，保 ≥8.0pt，<7pt 报错）；⑤保留 35%–60% 呼吸留白并过 3 秒扫读与文字剥离双测。",
+  "软装零浪费黄金链路（别从零手拼 <mxCell>）：①脚手架起步：template list → template init --template <id> --theme <id> --tone \"...\"；复杂拓扑写 sources/spec.ir.json → compile --ir 自动布局；微结构用 primitive list / primitive emit（13 种标准原语）；②严检门禁：check --file <f> --profile <p> --track <t> --target-width-mm <89|160|183> --strict --json 全绿才入库；③双态目视与有界精修：render <key> --formats png,svg,pdf --grayscale --target-width-mm <mm> → 四维打分 + 双测 + review record 留档；微调优先 patch 按 cellId 局部改，自动精修硬止停 ≤3 轮。",
+  "改已有图保护：先读 diagrams/items/<key>/README.md 与 record.json，并用 show --key <key> --json 核对磁盘主图 actualSha256（页面提问不含未保存草稿）；修改写草稿后用 variant add --key <key> --name <名> --file <草稿> --base-sha256 <sha> --rationale <原因> 另存候选，提醒研究者在「对照变体」核验采用。按 entryIndex 选读 9 篇专题。",
 ].join("\n\n");
 const philosophy =
   method +
-  "\n\n双轴产物工作区：单图绘制与改版直接以 diagrams/items/<key>/ 为定制化工作区（无需仅为此单图新建通用 Run）——先读 README.md 与 record.json，原始数据/绘图脚本/参考素材放 sources/，体检报告（check-latest.json）与栏宽目视评审截图放 reviews/，候选变体放 variants/，导出件放 exports/，收口更新 README.md 演进记录。仅在跨产物大实验、代码 Patch 或系统探索时才与通用 Run 联动，并在 record.json 的 linkedRuns 互记引用。";
+  "\n\n双轴产物工作区：单图绘制与改版直接以 diagrams/items/<key>/ 为定制化工作区（无需仅为此单图新建通用 Run）——先读 README.md 与 record.json，IR 蓝图/数据/脚本放 sources/，体检报告（check-latest.json）与栏宽/灰度目视评审放 reviews/，候选变体放 variants/，导出件放 exports/，收口更新 README.md 演进记录。仅在跨产物综合行动或代码 Patch 时联动通用 Run 并互记 linkedRuns。";
 const expertMethod =
   method +
-  "\n\n专家工作区：可直接读写本课题 diagrams/（未关联 Run 也可工作），省略 --root；单图任务直接以 diagrams/items/<key>/ 作为产物工作区，源数据/脚本放 sources/，体检与目视记录放 reviews/，临时草稿放会话私有目录，收口更新 README.md，无需为此新建通用 Run。交付时提供实际路径与候选名。";
+  "\n\n专家工作区：可直接读写本课题 diagrams/（未关联 Run 也可工作），省略 --root；单图任务直接以 diagrams/items/<key>/ 为产物工作区，IR 蓝图/脚本放 sources/，体检与目视记录放 reviews/，临时草稿放会话私有目录，收口更新 README.md，无需新建通用 Run。交付时写明 tone、实际路径、候选名与验收依据。";
 const instructions = [
   "仅写入工作区内 diagrams/ 受控路径；人工精修或外部修改过的主图不得静默覆盖或强行转正，必须另存变体。",
-  "改图后须重新渲染导出并核对版本；未完成渲染与目视复核不得声称已目视验收。",
+  "每张图动笔前必立专属 tone，优先用 template init / compile --ir / primitive emit 起步；须过 check --strict 并完成目标栏宽与灰度双态目视复核（自动精修硬止停 ≤3 轮），未渲染不得声称已目视验收。",
   "多页源图不适用自动单页导出，需要单页成品时先拆分再导出。",
   "在嵌入模式交付或引用某张科研图示时，优先通过主干 research_get_topic(topicId, link={type:\"plugin\", pluginId:\"diagram\", kind:\"diagram\", key:\"<key>\"}) 生成可点击产物链接，便于研究者在侧栏预览成品图或一键进绘图台编辑。",
 ];
 const topics = [
-  ["palette-and-semantics", "语义配色", "对照色位与文字背景", "配色", "对比度"],
+  [
+    "visual-tracks-and-tone",
+    "基调与视觉赛道",
+    "一图一精灵tone仪式与三轨选型",
+    "基调",
+    "tone",
+    "赛道",
+  ],
+  [
+    "profile-constraints",
+    "八类图约束矩阵",
+    "8图类×3赛道差异化阈值与防撞墙",
+    "流程图",
+    "微架构",
+    "profile",
+  ],
+  [
+    "anti-text-wall",
+    "绘前五戒反文字墙",
+    "首轮翻车尸检、五戒红线与减字法",
+    "文字墙",
+    "字数",
+    "五戒",
+  ],
+  [
+    "visual-hierarchy-and-primitives",
+    "动线与软装原语",
+    "三层视觉层级与13种微结构原语",
+    "原语",
+    "总线",
+    "微结构",
+  ],
+  [
+    "diagram-archetypes",
+    "构型模板与IR蓝图",
+    "10套骨架模板选型与IR编译范例",
+    "模板",
+    "构图",
+    "IR",
+  ],
+  [
+    "palette-and-semantics",
+    "主题色槽与灰度",
+    "Theme v2双层色槽、9色板与重点研发严肃配色",
+    "配色",
+    "主题",
+    "严肃",
+  ],
   [
     "layout-and-density",
-    "版面与密度",
-    "用几何检查定位空白与拥挤",
+    "留白嵌套与字号",
+    "35-60%留白、真嵌套与160mm≥8pt字号",
+    "留白",
     "重叠",
-    "文字过长",
+    "字号",
   ],
-  ["diagram-archetypes", "论文图构型", "按论证目标选择构图", "选型", "构图"],
-  ["drawio-xml-craft", "可编辑 XML", "节点、连线与格式陷阱", "断线", "XML"],
+  [
+    "drawio-xml-craft",
+    "可编辑XML与补丁",
+    "未压缩XML、container=1与局部patch",
+    "XML",
+    "断线",
+    "patch",
+  ],
   [
     "workflow-paper-figure",
-    "论文配图流程",
-    "从需求拆解到人工接手",
+    "首轮成图验收剧本",
+    "tone→编译→门禁→双态渲染→3轮止停",
     "交付",
     "变体",
+    "验收",
   ],
 ];
 const categories = ["method", "workflow"].map((id, i) => ({

@@ -204,21 +204,169 @@ export const labels: Record<string, string> = {
   "hardware-timeline": "硬件时序",
   other: "其他",
 };
-export type Palette = { id: string; colors: Record<string, string> };
+export const profileLabels: Record<string, string> = {
+  flowchart: "算法流程图 (flowchart)",
+  architecture: "系统分层架构 (architecture)",
+  microarch: "芯片微架构 (microarch)",
+  mechanism: "科研机理与协议 (mechanism)",
+  timeline: "并行时序与甘特 (timeline)",
+  roadmap: "技术路线与分解 (roadmap)",
+  comparison: "基线对照与差量 (comparison)",
+  model: "神经网络模型 (model)",
+};
+export const profileShortLabels: Record<string, string> = {
+  flowchart: "流程图",
+  architecture: "系统架构",
+  microarch: "芯片微架构",
+  mechanism: "科研机理",
+  timeline: "时序甘特",
+  roadmap: "技术路线",
+  comparison: "基线对照",
+  model: "模型张量",
+};
+export const trackLabels: Record<string, string> = {
+  "proposal-clean": "申报书朴素",
+  "paper-arch": "顶会架构",
+  "journal-mechanism": "顶刊机理",
+};
+export const profileToDiagramType: Record<string, string> = {
+  flowchart: "pipeline",
+  architecture: "architecture",
+  microarch: "architecture",
+  mechanism: "mechanism",
+  timeline: "hardware-timeline",
+  roadmap: "architecture",
+  comparison: "comparison",
+  model: "mechanism",
+};
+export type ThemeTokens = {
+  canvas: string;
+  surface: string;
+  surfaceAlt: string;
+  border: string;
+  borderMuted: string;
+  text: string;
+  textMuted: string;
+  primary: string;
+  primaryTint: string;
+  secondary: string;
+  secondaryTint: string;
+  accent: string;
+  accentTint: string;
+  warning: string;
+  warningTint: string;
+  tagFill: string;
+  tagText: string;
+  busFill: string;
+  busStroke: string;
+};
+export type Palette = {
+  id: string;
+  name?: string;
+  track?: string;
+  description?: string;
+  colors: Record<string, string>;
+  tokens?: ThemeTokens;
+};
+export type CheckGate = "pass" | "warn" | "fail";
+export type CheckIssue = {
+  code: string;
+  severity: "error" | "warn" | "info";
+  category: string;
+  page: number;
+  cellIds: string[];
+  metric?: number | string;
+  threshold?: number | string;
+  message: string;
+  suggestion: string;
+};
+export type CheckSummary = {
+  errors: number;
+  warnings: number;
+  infos: number;
+  totalEffChars: number;
+  maxNodeEffChars: number;
+  textDensityPer100kPx: number;
+  semanticFillCount: number;
+  trueOverlapCount: number;
+  flatContainerCount: number;
+  whitespaceRatio: number;
+  effectiveMinFontPt: number | null;
+};
 export type Page = {
   density: number | null;
+  whitespaceRatio?: number;
   overlapCount: number;
+  flatContainerCount?: number;
   dangling: string[];
   longText: string[];
   lowContrast: string[];
   offPalette: string[];
   nodes: number;
   fillCount: number;
+  semanticFillCount?: number;
+  totalEffChars?: number;
+  maxNodeEffChars?: number;
+  textDensityPer100kPx?: number;
+  primaryFlowCount?: number;
+  effectiveMinFontPt?: number | null;
+  cardWallRisk?: boolean;
+};
+export type CheckResult = {
+  valid?: boolean;
+  gate?: CheckGate;
+  profile?: string;
+  track?: string;
+  targetWidthMm?: number;
+  summary?: CheckSummary;
+  issues?: CheckIssue[];
+  pages?: Page[];
+  error?: string;
+};
+export type TemplateDescriptor = {
+  id: string;
+  name: string;
+  profile: string;
+  diagramType: string;
+  track: string;
+  theme: string;
+  defaultTone: string;
+  description: string;
+};
+export type VisualReviewEntry = {
+  round: number;
+  reviewedAt: string;
+  reviewer: string;
+  scores: {
+    faithfulness: number;
+    conciseness: number;
+    readability: number;
+    aesthetics: number;
+  };
+  averageScore: number;
+  threeSecondScan: boolean;
+  textStripTest: boolean;
+  grayscaleCheck: boolean;
+  verdict: "approve" | "revise";
+  notes?: string;
+  actionItems?: string[];
+};
+export type VisualReviewResponse = {
+  key: string;
+  exists: boolean;
+  latestRound?: number;
+  readyToDeliver?: boolean;
+  stopAdvisory?: string;
+  latest?: VisualReviewEntry;
+  rounds?: VisualReviewEntry[];
 };
 export type Row = {
   key: string;
   title: string;
   note: string;
+  tone?: string;
+  profile?: string;
+  track?: string;
   chapter: string;
   updatedAt: string;
   diagramType: string;
@@ -232,7 +380,7 @@ export type Row = {
   missing: string[];
   stale: string[];
   variantCount: number;
-  check: { pages?: Page[]; error?: string };
+  check: CheckResult;
   xml?: string;
 };
 export type WorkspaceSubdir = {

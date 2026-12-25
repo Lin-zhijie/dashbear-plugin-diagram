@@ -130,12 +130,14 @@ async function publish(
   digest: string,
   files: Record<string, string>,
   variant?: string,
+  reviewFiles?: Record<string, string>,
+  targetWidthMm?: number,
 ) {
   const entries = Object.entries(files).map(([type, value]) => {
     const fmt = z.enum(formats).parse(type);
     return { fmt, bytes: decode(fmt, value) };
   });
-  if (!entries.length) throw Error("没有导出件");
+  if (!entries.length && !reviewFiles) throw Error("没有导出件");
   return withSnapshot(root, key, digest, variant, async (dir, record) => {
     const folder = variant ? [...dir, "variants", segment(variant)] : dir;
     const info: RenderInfo = variant
@@ -158,7 +160,39 @@ async function publish(
         path: [...folder, names[fmt]].join("/"),
       });
     }
-    return { key, variant, renderedFromSha256: digest, outputs };
+    const reviewOutputs: Array<{ kind: string; bytes: number; path: string }> = [];
+    if (reviewFiles?.grayscale) {
+      const bytes = decode("png", reviewFiles.grayscale);
+      const name = variant ? `${segment(variant)}-grayscale.png` : "grayscale.png";
+      const file = await within(root, ...dir, "reviews", name);
+      await writeImage(file, bytes);
+      reviewOutputs.push({
+        kind: "grayscale",
+        bytes: bytes.length,
+        path: [...dir, "reviews", name].join("/"),
+      });
+    }
+    if (reviewFiles?.printScale && targetWidthMm) {
+      const bytes = decode("png", reviewFiles.printScale);
+      const mmTag = `${Math.round(targetWidthMm)}mm`;
+      const name = variant
+        ? `${segment(variant)}-print-${mmTag}.png`
+        : `print-${mmTag}.png`;
+      const file = await within(root, ...dir, "reviews", name);
+      await writeImage(file, bytes);
+      reviewOutputs.push({
+        kind: `print-${mmTag}`,
+        bytes: bytes.length,
+        path: [...dir, "reviews", name].join("/"),
+      });
+    }
+    return {
+      key,
+      variant,
+      renderedFromSha256: digest,
+      outputs,
+      ...(reviewOutputs.length ? { reviewOutputs } : {}),
+    };
   });
 }
 type RenderArgs = {
@@ -166,6 +200,8 @@ type RenderArgs = {
   formats?: string;
   allStale?: boolean;
   variant?: string;
+  grayscale?: boolean;
+  targetWidthMm?: number;
 };
 export async function render(root: string, args: RenderArgs) {
   const selected = args.formats
@@ -181,10 +217,21 @@ export async function render(root: string, args: RenderArgs) {
     const xml = await source(root, key, args.variant);
     if (parseXml(xml).length !== 1)
       throw Error("单图导出仅支持一页，请拆分多页文件");
-    const { files, blocked } = await draw(xml, types);
+    const { files, reviewFiles, blocked } = await draw(xml, types, {
+      grayscale: args.grayscale,
+      targetWidthMm: args.targetWidthMm,
+    });
     if (types.some((t) => !files[t])) throw Error("缺少请求的导出格式");
     return {
-      ...(await publish(root, key, hash(xml), files, args.variant)),
+      ...(await publish(
+        root,
+        key,
+        hash(xml),
+        files,
+        args.variant,
+        reviewFiles,
+        args.targetWidthMm,
+      )),
       blocked,
     };
   }

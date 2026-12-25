@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { invoke } from "./bridge";
+import { invoke, type CheckGate, type CheckSummary } from "./bridge";
+import { gateMeta } from "./Figure";
+
+type CheckBrief = {
+  gate: CheckGate;
+  summary: CheckSummary;
+};
 
 type Pair = {
   xml: string;
@@ -9,7 +15,63 @@ type Pair = {
   variantSha256: string;
   baseSha256?: string;
   changed: boolean;
+  sourceCheck?: CheckBrief;
+  variantCheck?: CheckBrief;
 };
+
+function deltaText(before: number, after: number, lowerIsBetter = true) {
+  const diff = Math.round((after - before) * 10) / 10;
+  if (diff === 0) return { text: "±0", cls: "neutral" };
+  const improved = lowerIsBetter ? diff < 0 : diff > 0;
+  return {
+    text: (diff > 0 ? "+" : "") + diff,
+    cls: improved ? "better" : "worse",
+  };
+}
+
+function CompareDiffBar({
+  sourceCheck,
+  variantCheck,
+}: {
+  sourceCheck?: CheckBrief;
+  variantCheck?: CheckBrief;
+}) {
+  if (!sourceCheck || !variantCheck) return null;
+  const s = sourceCheck.summary;
+  const v = variantCheck.summary;
+  const charsDiff = deltaText(s.totalEffChars, v.totalEffChars, true);
+  const fillsDiff = deltaText(s.semanticFillCount, v.semanticFillCount, true);
+  const overlapDiff = deltaText(s.trueOverlapCount, v.trueOverlapCount, true);
+  const sGate = gateMeta[sourceCheck.gate];
+  const vGate = gateMeta[variantCheck.gate];
+
+  return (
+    <div className="compare-diff" aria-label="量化指标对比">
+      <span className="diff-item">
+        门禁
+        <em className={`gate-badge ${sGate.tone}`}>{sGate.label}</em>
+        →
+        <em className={`gate-badge ${vGate.tone}`}>{vGate.label}</em>
+      </span>
+      <span className="diff-item">
+        总字数 <b>{Math.round(s.totalEffChars)}</b> → <b>{Math.round(v.totalEffChars)}</b>
+        <i className={`delta ${charsDiff.cls}`}>({charsDiff.text})</i>
+      </span>
+      <span className="diff-item">
+        实色填色 <b>{s.semanticFillCount}</b> → <b>{v.semanticFillCount}</b>
+        <i className={`delta ${fillsDiff.cls}`}>({fillsDiff.text})</i>
+      </span>
+      <span className="diff-item">
+        真实重叠 <b>{s.trueOverlapCount}</b> → <b>{v.trueOverlapCount}</b>
+        <i className={`delta ${overlapDiff.cls}`}>({overlapDiff.text})</i>
+      </span>
+      <span className="diff-item">
+        留白比 <b>{Math.round(s.whitespaceRatio * 100)}%</b> →{" "}
+        <b>{Math.round(v.whitespaceRatio * 100)}%</b>
+      </span>
+    </div>
+  );
+}
 
 // 仅在打开对照时加载两个离线只读视图。避免使用旧导出件或把 XML 插入宿主 DOM。
 function View({ label, xml }: { label: string; xml: string }) {
@@ -214,6 +276,10 @@ export function CompareDialog({
               xml={pair.xml}
             />
           </div>
+          <CompareDiffBar
+            sourceCheck={pair.sourceCheck}
+            variantCheck={pair.variantCheck}
+          />
           <div className="actions">
             <p title={pair.baseSha256}>
               来源版本 {pair.baseSha256?.slice(0, 10) ?? "未知"}
