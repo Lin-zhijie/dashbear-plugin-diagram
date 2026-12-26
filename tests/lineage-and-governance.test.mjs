@@ -6,6 +6,7 @@ import path from "node:path";
 import { library } from "../dist/application/library.js";
 import {
   assertNoLineageCycle,
+  compareChaptersZh,
   computeLineageGraph,
   detectSuggestedLineages,
   profileToDiagramType,
@@ -59,6 +60,26 @@ test("版本演进链纯逻辑：图类对齐、防环校验、代次计算与�
   assert.equal(suggested.length, 1);
   assert.equal(suggested[0].slot, "fig-2-3");
   assert.deepEqual(suggested[0].keys, ["fig-2-3-old", "v2-fig-2-3-mid", "v4-fig-2-3-final"]);
+
+  // 中文序数章节排序：第一部分 < 第二部分 < 第三部分，一、 < 二、 < 十、，课题1 < 课题2 < 课题10
+  const chapters = [
+    "第二部分 课题10 验证",
+    "第三部分 现有工作",
+    "第二部分 课题2 压缩",
+    "第一部分 国内外现状",
+    "第二部分 课题1 网卡",
+    "第二部分 三、课题分解",
+    "第二部分 二、总体思路",
+  ].sort(compareChaptersZh);
+  assert.deepEqual(chapters, [
+    "第一部分 国内外现状",
+    "第二部分 二、总体思路",
+    "第二部分 三、课题分解",
+    "第二部分 课题1 网卡",
+    "第二部分 课题2 压缩",
+    "第二部分 课题10 验证",
+    "第三部分 现有工作",
+  ]);
 });
 
 test("绘图台版本链、归档、自动建集合、图类对齐与批量操作全链路", async () => {

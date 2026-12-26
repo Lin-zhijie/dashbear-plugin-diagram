@@ -2157,3 +2157,63 @@ article.is-archived-card {
     border-bottom: 1px solid var(--line);
   }
 }
+
+
+/* ── 多文稿左栏、横向章节药丸条与历史旧稿引用样式 ── */
+.nav-doc-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nav-ver-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  padding: 0 5px;
+  border-radius: 99px;
+  flex: none;
+}
+.chapter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.chapter-bar button {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 99px;
+  font-size: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--fg-2);
+  max-width: 280px;
+}
+.chapter-bar button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chapter-bar button small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.chapter-bar button.is-active {
+  background: color-mix(in srgb, var(--accent) 13%, var(--card));
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.card-pill.is-old-ref {
+  background: color-mix(in srgb, var(--muted) 15%, var(--card));
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.backlink-card.is-historical-only {
+  border-left-color: var(--muted) !important;
+}
+.backlink-item.is-old {
+  opacity: 0.72;
+}

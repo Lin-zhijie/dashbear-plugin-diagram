@@ -407,44 +407,61 @@ export function Drawer({
       <div className="drawer-scroll">
         <fieldset disabled={busy}>
           <Preview row={r} />
-          {backlinks.length > 0 && (
-            <section className="backlink-card">
-              <h3>
-                <Link2 />
-                文稿引用（在用）
-                <div className="space" />
-                <small>{backlinks.length} 处</small>
-              </h3>
-              <div className="backlink-list">
-                {backlinks.map((bl) => (
-                  <div key={`${bl.sourcePluginId}:${bl.sourceKey}`} className="backlink-item">
-                    <div className="backlink-info">
-                      <strong title={bl.sourceTitle}>{bl.sourceTitle}</strong>
-                      <small>{bl.sourcePluginName || bl.sourcePluginId}</small>
-                    </div>
-                    {embedded && (
-                      <button
-                        type="button"
-                        className="mini-link-btn"
-                        title={`打开 ${bl.sourceTitle}`}
-                        onClick={() =>
-                          run(() =>
-                            openPluginLink(bl.sourceUri, {
-                              label: r.title,
-                              uri: `dashbear://plugin/diagram/diagram/${encodeURIComponent(r.key)}`,
-                            }),
-                          )
-                        }
-                      >
-                        <ExternalLink />
-                        跳转
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+          {backlinks.length > 0 && (() => {
+            const activeRefs = backlinks.filter((bl) => bl.sourceIsLatest !== false && !bl.sourceArchived);
+            const historicalRefs = backlinks.filter((bl) => bl.sourceIsLatest === false || !!bl.sourceArchived);
+            return (
+              <section className={`backlink-card${activeRefs.length === 0 ? " is-historical-only" : ""}`}>
+                <h3>
+                  <Link2 />
+                  {activeRefs.length > 0 ? "文稿引用（当前在用）" : "文稿引用（仅历史旧稿）"}
+                  <div className="space" />
+                  <small>
+                    {activeRefs.length > 0
+                      ? `${activeRefs.length} 篇在用${historicalRefs.length ? ` · ${historicalRefs.length} 历史` : ""}`
+                      : `${historicalRefs.length} 篇旧稿`}
+                  </small>
+                </h3>
+                <div className="backlink-list">
+                  {[...activeRefs, ...historicalRefs].map((bl) => {
+                    const isOld = bl.sourceIsLatest === false || !!bl.sourceArchived;
+                    return (
+                      <div key={`${bl.sourcePluginId}:${bl.sourceKey}`} className={`backlink-item${isOld ? " is-old" : ""}`}>
+                        <div className="backlink-info">
+                          <strong title={bl.sourceTitle}>{bl.sourceTitle}</strong>
+                          <small>
+                            {bl.sourcePluginName || bl.sourcePluginId}
+                            {bl.sourceVersionTotal && bl.sourceVersionTotal > 1
+                              ? ` · v${bl.sourceVersionIndex ?? 1}`
+                              : ""}
+                            {bl.sourceArchived ? " · 已归档" : bl.sourceIsLatest === false ? " · 历史旧版" : ""}
+                          </small>
+                        </div>
+                        {embedded && (
+                          <button
+                            type="button"
+                            className="mini-link-btn"
+                            title={`打开 ${bl.sourceTitle}`}
+                            onClick={() =>
+                              run(() =>
+                                openPluginLink(bl.sourceUri, {
+                                  label: r.title,
+                                  uri: `dashbear://plugin/diagram/diagram/${encodeURIComponent(r.key)}`,
+                                }),
+                              )
+                            }
+                          >
+                            <ExternalLink />
+                            跳转
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })()}
           {lineageKeys.length > 1 && (
             <section className="lineage-card">
               <h3>

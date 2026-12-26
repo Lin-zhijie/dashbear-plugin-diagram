@@ -39,6 +39,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  compareChaptersZh,
   embedded,
   firstInspectorSync,
   firstObject,
@@ -304,8 +305,23 @@ function App() {
     return () => window.removeEventListener("gallery-refresh", update);
   }, [draft, modal, exportTarget, busy, version]);
 
-  // ── 派生索引：跨插件文稿反链、章节聚合、版本折叠计数 ──
-  const backlinksByKey = useMemo(() => {
+  // ── 派生索引：跨插件文稿反链（区分最新代有效引用 vs 历史旧稿引用）、多文稿主线与二级章节 ──
+  const activeBacklinks = useMemo(
+    () => backlinks.filter((b) => b.sourceIsLatest !== false && !b.sourceArchived),
+    [backlinks],
+  );
+
+  const activeBacklinksByKey = useMemo(() => {
+    const map = new Map<string, BacklinkItem[]>();
+    for (const item of activeBacklinks) {
+      const list = map.get(item.targetKey) ?? [];
+      list.push(item);
+      map.set(item.targetKey, list);
+    }
+    return map;
+  }, [activeBacklinks]);
+
+  const allBacklinksByKey = useMemo(() => {
     const map = new Map<string, BacklinkItem[]>();
     for (const item of backlinks) {
       const list = map.get(item.targetKey) ?? [];
@@ -315,19 +331,65 @@ function App() {
     return map;
   }, [backlinks]);
 
-  const citingDocs = useMemo(() => {
-    const map = new Map<string, { key: string; title: string; count: number }>();
-    for (const bl of backlinks) {
-      const id = `${bl.sourcePluginId}:${bl.sourceKey}`;
-      const existing = map.get(id);
-      if (existing) existing.count += 1;
-      else map.set(id, { key: id, title: bl.sourceTitle, count: 1 });
-    }
-    return [...map.values()].sort((a, b) => b.count - a.count || a.title.localeCompare(b.title, "zh-CN"));
-  }, [backlinks]);
-
   const activeRows = useMemo(() => rows.filter((r) => !r.archived), [rows]);
   const archivedRows = useMemo(() => rows.filter((r) => !!r.archived), [rows]);
+  const activeRowMap = useMemo(() => new Map(activeRows.map((r) => [r.key, r])), [activeRows]);
+
+  // 按最新代文稿聚合为多文章一级树，每篇文稿下自动挂载该文稿专属的二级章节列表（中文序数自然排序）
+  const documentTree = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        id: string;
+        title: string;
+        versionIndex?: number;
+        versionTotal?: number;
+        diagramKeys: Set<string>;
+      }
+    >();
+    for (const bl of activeBacklinks) {
+      const id = `${bl.sourcePluginId}:${bl.sourceKey}`;
+      let entry = map.get(id);
+      if (!entry) {
+        entry = {
+          id,
+          title: bl.sourceTitle,
+          versionIndex: bl.sourceVersionIndex,
+          versionTotal: bl.sourceVersionTotal,
+          diagramKeys: new Set(),
+        };
+        map.set(id, entry);
+      }
+      if (activeRowMap.has(bl.targetKey)) {
+        entry.diagramKeys.add(bl.targetKey);
+      }
+    }
+    return [...map.values()]
+      .map((doc) => {
+        const chCounts = new Map<string, number>();
+        let unclassed = 0;
+        for (const dk of doc.diagramKeys) {
+          const row = activeRowMap.get(dk);
+          if (!row) continue;
+          const ch = normalizeChapterLabel(row.chapter);
+          if (!ch) unclassed += 1;
+          else chCounts.set(ch, (chCounts.get(ch) ?? 0) + 1);
+        }
+        const chapters = [...chCounts.entries()]
+          .sort(([a], [b]) => compareChaptersZh(a, b))
+          .map(([name, count]) => ({ id: name, label: name, count }));
+        if (unclassed > 0) {
+          chapters.push({ id: UNCLASSIFIED_CHAPTER, label: "未分章节", count: unclassed });
+        }
+        return {
+          ...doc,
+          count: doc.diagramKeys.size,
+          chapters,
+        };
+      })
+      .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title, "zh-CN"));
+  }, [activeBacklinks, activeRowMap]);
+
   const hasLineages = useMemo(
     () => activeRows.some((r) => (r.versionTotal ?? 1) > 1),
     [activeRows],
@@ -337,37 +399,45 @@ function App() {
     [activeRows],
   );
   const inUseActiveCount = useMemo(
-    () => activeRows.filter((r) => (backlinksByKey.get(r.key)?.length ?? 0) > 0).length,
-    [activeRows, backlinksByKey],
+    () => activeRows.filter((r) => (activeBacklinksByKey.get(r.key)?.length ?? 0) > 0).length,
+    [activeRows, activeBacklinksByKey],
   );
   const unreferencedActiveCount = useMemo(
     () =>
       activeRows.filter(
         (r) =>
-          (backlinksByKey.get(r.key)?.length ?? 0) === 0 &&
+          (activeBacklinksByKey.get(r.key)?.length ?? 0) === 0 &&
           (!collapseOld || r.isLatest !== false),
       ).length,
-    [activeRows, backlinksByKey, collapseOld],
+    [activeRows, activeBacklinksByKey, collapseOld],
   );
 
-  // 自动聚合章节（仅统计活跃图）
-  const chapterTree = useMemo(() => {
+  // 当前上下文（选中集合或全部）的章节清单，供批量设置章节提示与单集合筛选使用
+  const contextChapters = useMemo(() => {
     const counts = new Map<string, number>();
     let emptyCount = 0;
-    for (const r of activeRows) {
-      if (collapseOld && r.isLatest === false) continue;
+    const pool = sourceDocFilter
+      ? activeRows.filter((r) =>
+          (activeBacklinksByKey.get(r.key) ?? []).some(
+            (bl) => `${bl.sourcePluginId}:${bl.sourceKey}` === sourceDocFilter,
+          ),
+        )
+      : group
+        ? activeRows.filter((r) => r.groups.includes(group) && (!collapseOld || r.isLatest !== false))
+        : activeRows.filter((r) => !collapseOld || r.isLatest !== false);
+    for (const r of pool) {
       const ch = normalizeChapterLabel(r.chapter);
       if (!ch) emptyCount += 1;
       else counts.set(ch, (counts.get(ch) ?? 0) + 1);
     }
     const items = [...counts.entries()]
-      .sort(([a], [b]) => a.localeCompare(b, "zh-CN", { numeric: true }))
+      .sort(([a], [b]) => compareChaptersZh(a, b))
       .map(([name, count]) => ({ id: name, label: name, count }));
     if (emptyCount > 0) {
       items.push({ id: UNCLASSIFIED_CHAPTER, label: "未分章节", count: emptyCount });
     }
     return items;
-  }, [activeRows, collapseOld]);
+  }, [activeRows, activeBacklinksByKey, sourceDocFilter, group, collapseOld]);
 
   const manualGroups = useMemo(() => groups.filter((g) => !g.diagramType), [groups]);
 
@@ -380,12 +450,12 @@ function App() {
         if (!r.archived) return false;
       } else {
         if (r.archived) return false;
-        // 若开启「仅看最新代」且未搜索、未切到「文稿在用」（文稿可能引用特定历史代），自动折叠旧代
-        if (collapseOld && !q && viewScope !== "in-use" && r.isLatest === false) {
+        // 选中具体文稿或「当前在用」时直接展示该文稿实际引用的全部图，不被版本折叠误隐
+        if (collapseOld && !q && viewScope !== "in-use" && !sourceDocFilter && r.isLatest === false) {
           return false;
         }
-        if (viewScope === "in-use") {
-          const refs = backlinksByKey.get(r.key) ?? [];
+        if (viewScope === "in-use" || sourceDocFilter) {
+          const refs = activeBacklinksByKey.get(r.key) ?? [];
           if (!refs.length) return false;
           if (
             sourceDocFilter &&
@@ -395,7 +465,7 @@ function App() {
           }
         }
         if (viewScope === "unreferenced") {
-          if ((backlinksByKey.get(r.key)?.length ?? 0) > 0) return false;
+          if ((activeBacklinksByKey.get(r.key)?.length ?? 0) > 0) return false;
         }
       }
       // 2. 集合 / 章节
@@ -440,7 +510,7 @@ function App() {
     viewScope,
     collapseOld,
     sourceDocFilter,
-    backlinksByKey,
+    activeBacklinksByKey,
     group,
     chapterFilter,
     type,
@@ -451,16 +521,26 @@ function App() {
     sort,
   ]);
 
-  // ── 分组展示切片 ──
+  // ── 分组展示切片（中文序数自然排序；跨多文稿按章节时自动带出所属文稿前缀） ──
   const groupedSections = useMemo(() => {
     if (groupBy === "none") return [{ id: "all", label: "", items: available }];
+    const multiDocContext = !sourceDocFilter && !group && documentTree.length > 1;
     const map = new Map<string, Row[]>();
     for (const r of available) {
       if (groupBy === "chapter") {
-        const bucket = normalizeChapterLabel(r.chapter) || "未分章节";
-        const arr = map.get(bucket) ?? [];
-        arr.push(r);
-        map.set(bucket, arr);
+        const ch = normalizeChapterLabel(r.chapter) || "未分章节";
+        if (multiDocContext) {
+          const docRefs = activeBacklinksByKey.get(r.key) ?? [];
+          const prefix = docRefs[0]?.sourceTitle ? `${docRefs[0].sourceTitle} · ` : "未关联文稿 · ";
+          const bucket = `${prefix}${ch}`;
+          const arr = map.get(bucket) ?? [];
+          arr.push(r);
+          map.set(bucket, arr);
+        } else {
+          const arr = map.get(ch) ?? [];
+          arr.push(r);
+          map.set(ch, arr);
+        }
       } else {
         const cols = r.groups.filter((gName) => manualGroups.some((mg) => mg.name === gName));
         const buckets = cols.length ? cols : ["未归入集合"];
@@ -475,10 +555,12 @@ function App() {
       .sort(([a], [b]) => {
         if (a === "未分章节" || a === "未归入集合") return 1;
         if (b === "未分章节" || b === "未归入集合") return -1;
-        return a.localeCompare(b, "zh-CN", { numeric: true });
+        return groupBy === "chapter"
+          ? compareChaptersZh(a, b)
+          : a.localeCompare(b, "zh-CN", { numeric: true });
       })
       .map(([label, items]) => ({ id: label, label, items }));
-  }, [available, groupBy, manualGroups]);
+  }, [available, groupBy, manualGroups, sourceDocFilter, group, documentTree.length, activeBacklinksByKey]);
 
   // 当前选中用于检视的图示（允许查看已归档/历史代，不因折叠而丢失）
   const current = rows.find((r) => r.key === key);
@@ -720,16 +802,17 @@ function App() {
   }
 
   const popoverFilterCount = [type, gateFilter, palette, state].filter(Boolean).length;
+  const selectedDocObj = documentTree.find((d) => d.id === sourceDocFilter);
   const activeFilterPills = [
-    viewScope === "in-use"
-      ? sourceDocFilter
-        ? `在用 · ${citingDocs.find((d) => d.key === sourceDocFilter)?.title || "文稿"}`
-        : "文稿在用"
-      : viewScope === "unreferenced"
-        ? "未引用"
-        : viewScope === "archived"
-          ? "已归档"
-          : "",
+    selectedDocObj
+      ? `文稿：${selectedDocObj.title}`
+      : viewScope === "in-use"
+        ? "当前在用"
+        : viewScope === "unreferenced"
+          ? "未被引用"
+          : viewScope === "archived"
+            ? "已归档"
+            : "",
     group ? `集合：${group}` : "",
     chapterFilter
       ? `章节：${chapterFilter === UNCLASSIFIED_CHAPTER ? "未分章节" : chapterFilter}`
@@ -747,24 +830,28 @@ function App() {
   const headingTitle =
     viewScope === "archived"
       ? "已归档图示"
-      : viewScope === "in-use"
-        ? "文稿在用图示"
-        : viewScope === "unreferenced"
-          ? "未被引用图示"
-          : viewScope === "recent"
-            ? "最近更新"
-            : group
-              ? group
-              : chapterFilter
-                ? chapterFilter === UNCLASSIFIED_CHAPTER
-                  ? "未分章节"
-                  : chapterFilter
-                : list
-                  ? "图示列表"
-                  : "图示画廊";
+      : selectedDocObj
+        ? selectedDocObj.title
+        : viewScope === "in-use"
+          ? "当前在用图示"
+          : viewScope === "unreferenced"
+            ? "未被当前稿引用"
+            : viewScope === "recent"
+              ? "最近更新"
+              : group
+                ? group
+                : chapterFilter
+                  ? chapterFilter === UNCLASSIFIED_CHAPTER
+                    ? "未分章节"
+                    : chapterFilter
+                  : list
+                    ? "图示列表"
+                    : "图示画廊";
 
   const renderCard = (r: Row) => {
-    const refs = backlinksByKey.get(r.key) ?? [];
+    const activeRefs = activeBacklinksByKey.get(r.key) ?? [];
+    const allRefs = allBacklinksByKey.get(r.key) ?? [];
+    const oldOnlyRefs = activeRefs.length === 0 ? allRefs : [];
     const isChecked = selectedKeys.has(r.key);
     const hasLineage = (r.versionTotal ?? 1) > 1;
     const g = gateMeta[resolveGate(r)];
@@ -807,13 +894,21 @@ function App() {
               aria-label={`选择 ${r.title}`}
             />
           </label>
-          {refs.length > 0 && (
+          {activeRefs.length > 0 && (
             <span
               className="card-pill is-in-use"
-              title={`正在被引用：${refs.map((x) => x.sourceTitle).join("、")}`}
+              title={`当前最新文稿在用：${activeRefs.map((x) => x.sourceTitle).join("、")}`}
             >
               <Link2 />
-              {refs.length === 1 ? "在用" : `在用·${refs.length}`}
+              {activeRefs.length === 1 ? "在用" : `在用·${activeRefs.length}`}
+            </span>
+          )}
+          {oldOnlyRefs.length > 0 && (
+            <span
+              className="card-pill is-old-ref"
+              title={`仅历史/已归档文稿引用：${oldOnlyRefs.map((x) => x.sourceTitle).join("、")}`}
+            >
+              旧稿引用
             </span>
           )}
           {hasLineage && (
@@ -1224,7 +1319,7 @@ function App() {
             <div className="nav-views">
               <button
                 className={
-                  viewScope === "active" && !group && !chapterFilter ? "sel" : ""
+                  viewScope === "active" && !sourceDocFilter && !group && !chapterFilter ? "sel" : ""
                 }
                 onClick={() => {
                   setViewScope("active");
@@ -1253,31 +1348,12 @@ function App() {
                   }}
                 >
                   <Link2 />
-                  文稿在用
+                  当前在用
                   <span>{inUseActiveCount}</span>
                 </button>
               )}
 
-              {embedded && citingDocs.length > 0 && viewScope === "in-use" && (
-                <div className="nav-sub-list">
-                  {citingDocs.map((doc) => (
-                    <button
-                      key={doc.key}
-                      className={sourceDocFilter === doc.key ? "sel" : ""}
-                      title={doc.title}
-                      onClick={() =>
-                        setSourceDocFilter(sourceDocFilter === doc.key ? "" : doc.key)
-                      }
-                    >
-                      <FileText />
-                      <em className="nav-clip">{doc.title}</em>
-                      <span>{doc.count}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {embedded && backlinks.length > 0 && (
+              {embedded && activeBacklinks.length > 0 && (
                 <button
                   className={viewScope === "unreferenced" ? "sel" : ""}
                   onClick={() => {
@@ -1288,7 +1364,7 @@ function App() {
                   }}
                 >
                   <Layers />
-                  未被引用
+                  未被当前稿引用
                   <span>{unreferencedActiveCount}</span>
                 </button>
               )}
@@ -1326,6 +1402,58 @@ function App() {
               </button>
             </div>
 
+            {embedded && documentTree.length > 0 && (
+              <TreeSection label={`按文稿（${documentTree.length}）`}>
+                {documentTree.map((doc) => {
+                  const isDocActive = sourceDocFilter === doc.id;
+                  return (
+                    <div key={doc.id} className="nav-doc-branch">
+                      <button
+                        className={isDocActive && !chapterFilter ? "sel" : ""}
+                        title={doc.title}
+                        onClick={() => {
+                          setViewScope("in-use");
+                          setGroup("");
+                          if (isDocActive) {
+                            setSourceDocFilter("");
+                            setChapterFilter("");
+                          } else {
+                            setSourceDocFilter(doc.id);
+                            setChapterFilter("");
+                          }
+                        }}
+                      >
+                        <FileText />
+                        <em className="nav-clip">{doc.title}</em>
+                        {doc.versionTotal && doc.versionTotal > 1 && (
+                          <small className="nav-ver-tag">v{doc.versionIndex ?? doc.versionTotal}</small>
+                        )}
+                        <span>{doc.count}</span>
+                      </button>
+                      {isDocActive && doc.chapters.length > 0 && (
+                        <div className="nav-sub-list">
+                          {doc.chapters.map((ch) => (
+                            <button
+                              key={ch.id}
+                              className={chapterFilter === ch.id ? "sel" : ""}
+                              title={ch.label}
+                              onClick={() =>
+                                setChapterFilter(chapterFilter === ch.id ? "" : ch.id)
+                              }
+                            >
+                              <BookOpen />
+                              <em className="nav-clip">{ch.label}</em>
+                              <span>{ch.count}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </TreeSection>
+            )}
+
             <TreeSection
               label="集合 / 批次"
               action={
@@ -1345,6 +1473,8 @@ function App() {
                     className={group === g.name ? "sel" : ""}
                     onClick={() => {
                       if (viewScope === "archived") setViewScope("active");
+                      setSourceDocFilter("");
+                      setChapterFilter("");
                       setGroup(group === g.name ? "" : g.name);
                     }}
                   >
@@ -1385,27 +1515,6 @@ function App() {
                 </button>
               )}
             </TreeSection>
-
-            <TreeSection label="按章节浏览">
-              {chapterTree.map((ch) => (
-                <button
-                  key={ch.id}
-                  className={chapterFilter === ch.id ? "sel" : ""}
-                  title={ch.label}
-                  onClick={() => {
-                    if (viewScope === "archived") setViewScope("active");
-                    setChapterFilter(chapterFilter === ch.id ? "" : ch.id);
-                  }}
-                >
-                  <BookOpen />
-                  <em className="nav-clip">{ch.label}</em>
-                  <span>{ch.count}</span>
-                </button>
-              ))}
-              {!chapterTree.length && (
-                <small className="nav-empty-hint">暂无章节记录</small>
-              )}
-            </TreeSection>
           </nav>
         )}
 
@@ -1420,6 +1529,31 @@ function App() {
                   {activeFilterPills.join(" / ")} <X />
                 </button>
               )}
+            </div>
+          )}
+
+          {/* 当选中具体文稿或集合且含多章节时，在画廊顶部提供宽敞可读的横向章节药丸条（支持中文自然序） */}
+          {(selectedDocObj || group) && contextChapters.length > 1 && viewScope !== "archived" && (
+            <div className="chapter-bar" role="tablist" aria-label="按当前载体章节筛选">
+              <button
+                type="button"
+                className={!chapterFilter ? "is-active" : ""}
+                onClick={() => setChapterFilter("")}
+              >
+                全部章节
+              </button>
+              {contextChapters.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  className={chapterFilter === ch.id ? "is-active" : ""}
+                  title={ch.label}
+                  onClick={() => setChapterFilter(chapterFilter === ch.id ? "" : ch.id)}
+                >
+                  <span>{ch.label}</span>
+                  <small>{ch.count}</small>
+                </button>
+              ))}
             </div>
           )}
 
@@ -1680,7 +1814,7 @@ function App() {
             groups={groups}
             palettes={palettes}
             allRows={rows}
-            backlinks={backlinksByKey.get(current.key) ?? []}
+            backlinks={allBacklinksByKey.get(current.key) ?? []}
             onSelectKey={(nextKey) => setKey(nextKey)}
           />
         )}
@@ -1892,7 +2026,7 @@ function App() {
                   list="diagram-chapter-datalist"
                 />
                 <datalist id="diagram-chapter-datalist">
-                  {chapterTree
+                  {contextChapters
                     .filter((c) => c.id !== UNCLASSIFIED_CHAPTER)
                     .map((c) => (
                       <option key={c.id} value={c.label} />

@@ -436,6 +436,11 @@ export type BacklinkItem = {
   sourceKey: string;
   sourceTitle: string;
   sourceUri: string;
+  sourceIsLatest?: boolean;
+  sourceArchived?: boolean;
+  sourceLineageRoot?: string;
+  sourceVersionIndex?: number;
+  sourceVersionTotal?: number;
   targetPluginId: string;
   targetKind: string;
   targetKey: string;
@@ -444,6 +449,52 @@ export type BacklinkItem = {
   label?: string;
   updatedAt?: string;
 };
+
+const CN_DIGIT: Record<string, number> = {
+  零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
+};
+function parseChineseInt(token: string): number | null {
+  if (!token) return null;
+  if (/^\d+$/.test(token)) return Number(token);
+  let total = 0, current = 0, matched = false;
+  for (const ch of token) {
+    if (Object.hasOwn(CN_DIGIT, ch)) {
+      current = CN_DIGIT[ch]!;
+      matched = true;
+    } else if (ch === "十") {
+      total += (current || 1) * 10;
+      current = 0;
+      matched = true;
+    } else if (ch === "百") {
+      total += (current || 1) * 100;
+      current = 0;
+      matched = true;
+    } else {
+      return null;
+    }
+  }
+  return matched ? total + current : null;
+}
+export function compareChaptersZh(a: string, b: string): number {
+  const norm = (s: string) => {
+    const t = (s || "").trim();
+    if (!t) return "\uffff";
+    return t
+      .replace(/第([零〇一二两三四五六七八九十百\d]+)/g, (_, n: string) => {
+        const v = parseChineseInt(n);
+        return v === null ? `第${n}` : `第${String(v).padStart(4, "0")}`;
+      })
+      .replace(/(^|[\s·、，,])([零〇一二两三四五六七八九十百]+)([、.\s])/g, (_, pre: string, n: string, post: string) => {
+        const v = parseChineseInt(n);
+        return v === null ? `${pre}${n}${post}` : `${pre}${String(v).padStart(4, "0")}${post}`;
+      })
+      .replace(/([课题章节部分篇节表图])([零〇一二两三四五六七八九十百\d]+)/g, (_, head: string, n: string) => {
+        const v = parseChineseInt(n);
+        return v === null ? `${head}${n}` : `${head}${String(v).padStart(4, "0")}`;
+      });
+  };
+  return norm(a).localeCompare(norm(b), "zh-CN", { numeric: true });
+}
 export type SuggestedLineage = {
   slot: string;
   label: string;

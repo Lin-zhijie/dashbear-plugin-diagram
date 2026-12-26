@@ -212,3 +212,71 @@ export function detectSuggestedLineages(
   clusters.sort((a, b) => a.slot.localeCompare(b.slot, "zh-CN", { numeric: true }));
   return clusters;
 }
+
+const CN_DIGIT: Record<string, number> = {
+  零: 0,
+  〇: 0,
+  一: 1,
+  二: 2,
+  两: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+};
+
+function parseChineseInt(token: string): number | null {
+  if (!token) return null;
+  if (/^\d+$/.test(token)) return Number(token);
+  let total = 0;
+  let current = 0;
+  let matched = false;
+  for (const ch of token) {
+    if (Object.hasOwn(CN_DIGIT, ch)) {
+      current = CN_DIGIT[ch]!;
+      matched = true;
+    } else if (ch === "十") {
+      total += (current || 1) * 10;
+      current = 0;
+      matched = true;
+    } else if (ch === "百") {
+      total += (current || 1) * 100;
+      current = 0;
+      matched = true;
+    } else {
+      return null;
+    }
+  }
+  return matched ? total + current : null;
+}
+
+/**
+ * 将中文序数与阿拉伯数字统一转为定宽可比键，确保：
+ * 「第一部分」<「第二部分」<「第三部分」，「一、」<「二、」<「十、」，「课题1」<「课题2」<「课题10」。
+ */
+export function chapterSortKey(chapter: string): string {
+  const trimmed = (chapter || "").trim();
+  if (!trimmed) return "\uffff";
+  return trimmed
+    .replace(/第([零〇一二两三四五六七八九十百\d]+)/g, (_, num: string) => {
+      const n = parseChineseInt(num);
+      return n === null ? `第${num}` : `第${String(n).padStart(4, "0")}`;
+    })
+    .replace(/(^|[\s·、，,])([零〇一二两三四五六七八九十百]+)([、.\s])/g, (_, pre: string, num: string, post: string) => {
+      const n = parseChineseInt(num);
+      return n === null ? `${pre}${num}${post}` : `${pre}${String(n).padStart(4, "0")}${post}`;
+    })
+    .replace(/([课题章节部分篇节表图])([零〇一二两三四五六七八九十百\d]+)/g, (_, head: string, num: string) => {
+      const n = parseChineseInt(num);
+      return n === null ? `${head}${num}` : `${head}${String(n).padStart(4, "0")}`;
+    });
+}
+
+export function compareChaptersZh(a: string, b: string): number {
+  const ka = chapterSortKey(a);
+  const kb = chapterSortKey(b);
+  return ka.localeCompare(kb, "zh-CN", { numeric: true });
+}
