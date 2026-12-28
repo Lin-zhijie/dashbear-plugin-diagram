@@ -10,7 +10,7 @@ import tempfile
 from xml.etree import ElementTree
 
 from playwright.sync_api import sync_playwright
-from page_context import verify_page
+from page_context import verify_inspector, verify_page
 
 
 def example():
@@ -231,6 +231,7 @@ def run(root, out):
             assert not (imported / "exports/figure.svg").exists()
             assert not (imported / "exports/figure.pdf").exists()
             assert (item / "thumb.png").stat().st_mtime_ns == current
+            verify_inspector(context, url, root)
             verify_page(context, url, root, cli, file, out)
             # 切换到空课题并新建，检查新图人工身份与第二套色板。
             another = root / "other"

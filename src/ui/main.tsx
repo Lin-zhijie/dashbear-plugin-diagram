@@ -2232,14 +2232,15 @@ function InspectorApp() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [palettes, setPalettes] = useState<Palette[]>([]);
   const [backlinks, setBacklinks] = useState<BacklinkItem[]>([]);
-  const [selectedKey, setSelectedKey] = useState(() => firstInspectorSync()?.key ?? "");
+  const [selectedKey, setSelectedKey] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [operation, setOperation] = useState<"refresh" | "action">();
   const [message, setMessage] = useState("");
   const busy = !!operation;
   const detailLocked = useRef(false);
   const running = useRef(false);
   const refreshPending = useRef(false);
-  const lastMainVersion = useRef<number | undefined>(firstInspectorSync()?.version);
+  const lastMainVersion = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     if (!message) return;
@@ -2260,6 +2261,7 @@ function InspectorApp() {
       listBacklinks(),
     ]);
     if (refreshPending.current) return;
+    setLoadFailed(false);
     setRows(snapshot.items);
     setGroups(snapshot.groups);
     setPalettes(snapshot.palettes);
@@ -2282,17 +2284,16 @@ function InspectorApp() {
         setMessage(msg);
       }
     } catch (e) {
+      if (fn === refresh || completed) setLoadFailed(true);
       if (msg && !completed) await refresh().catch(() => {});
       setMessage(String(e));
     } finally {
       running.current = false;
       setOperation(undefined);
+      // 读取期间有更新时，旧快照已被舍弃。无论本次成功或失败，都要消费排队的刷新。
+      if (refreshPending.current && !detailLocked.current) void run(refresh);
     }
   }
-
-  useEffect(() => {
-    void run(refresh);
-  }, []);
 
   useEffect(() => {
     const onRefresh = () => {
@@ -2307,13 +2308,15 @@ function InspectorApp() {
       const versionChanged =
         payload.version !== undefined && payload.version !== lastMainVersion.current;
       if (payload.version !== undefined) lastMainVersion.current = payload.version;
-      if (versionChanged && !detailLocked.current) {
-        if (running.current) refreshPending.current = true;
-        else void run(refresh);
-      }
+      if (versionChanged) onRefresh();
     };
     window.addEventListener("gallery-refresh", onRefresh);
     window.addEventListener("inspector-sync", onSync);
+    // 宿主可能在组件订阅之前就已重放了画廊选中项。
+    const initial = firstInspectorSync();
+    lastMainVersion.current = initial?.version;
+    setSelectedKey(initial?.key ?? "");
+    void run(refresh);
     return () => {
       window.removeEventListener("gallery-refresh", onRefresh);
       window.removeEventListener("inspector-sync", onSync);
@@ -2328,7 +2331,7 @@ function InspectorApp() {
 
   return (
     <div className="app inspector-shell">
-      {!version && busy ? (
+      {!current && busy ? (
         <div role="status" className="inspector-empty">
           <LoaderCircle className="spin" />
           <span>正在读取图示详情…</span>
@@ -2374,6 +2377,14 @@ function InspectorApp() {
           groups={groups}
           palettes={palettes}
         />
+      ) : loadFailed || selectedKey ? (
+        <div className="inspector-empty" role="status">
+          <Images />
+          <strong>{loadFailed ? "图示详情读取失败" : "未找到选中的图示"}</strong>
+          <button type="button" onClick={() => void run(refresh)}>
+            重新读取
+          </button>
+        </div>
       ) : (
         <div className="inspector-empty">
           <Images />

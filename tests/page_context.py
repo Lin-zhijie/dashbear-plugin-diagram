@@ -2,8 +2,10 @@
 import hashlib
 import json
 
+from playwright.sync_api import expect
 
-def verify_page(context, url, root, cli, file, out):
+
+def open_host(context, url, root, docked=False):
     host = context.new_page()
     host.set_default_timeout(12000)
     host.on("console", lambda m: errors.append(m.text[:180]) if m.type == "error" else None)
@@ -18,27 +20,44 @@ def verify_page(context, url, root, cli, file, out):
     host.route("**/index.html?mode=embedded*", allow_frame)
     host.route("**/assets/items/*/*.png*", lambda route: route.fulfill(
         path=root / "diagrams/items" / route.request.url.split("/items/")[1].split("?")[0]))
-    host.route("**/test-host", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body="""<!doctype html><style>body{margin:0}iframe{border:0;height:100vh;width:100%}</style>
+    host.route("**/test-host*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body="""<!doctype html><style>body{margin:0}iframe{border:0;height:100vh;width:100%}</style>
     <script>
-    const protocol="dashbear-plugin-bridge/v1", instanceId="isolated";
-    const send=msg=>frames[0].postMessage({protocol,instanceId,...msg},location.origin);
+    const protocol="dashbear-plugin-bridge/v1", docked=location.search==="?docked";
+    const post=(target,msg)=>target.postMessage({protocol,instanceId:target===frames[0]?"isolated":"detail",...msg},location.origin);
+    const send=msg=>post(frames[0],msg);
+    window.inspectorReads=0;
+    window.toDetail=(event,payload)=>post(frames[1],{type:"event",event,payload});
     window.reports=[];
     window.results=[];
     window.galleryReads=0;
     window.emit=(event,payload)=>send({type:'event',event,payload});
     window.onmessage=async e=>{
-      if(e.source!==frames[0]||e.origin!==location.origin||e.data.protocol!==protocol)return;
+      const detail=docked && e.source===frames[1];
+      if((!detail && e.source!==frames[0]) || e.origin!==location.origin || e.data.protocol!==protocol)return;
+      const reply=msg=>post(e.source,msg);
       const {type, event, payload, method, reqId, params}=e.data;
       if(type==="ready"){
-        send({type:"init",payload:{assetUrlBase:"/assets/",scope:{displayName:"隔离测试"}}});
-        emit("open-object",{requestId:"init",kind:"diagram",path:"diagrams/items/fig1/diagram.drawio"});
+        reply({type:"init",payload:{assetUrlBase:"/assets/",scope:{displayName:"隔离测试"},hostInspector:docked}});
+        if(!docked) emit("open-object",{requestId:"init",kind:"diagram",path:"diagrams/items/fig1/diagram.drawio"});
+        if(detail && window.latest) toDetail("inspector-sync",latest);
       }
+      if(event==="inspector-sync"){
+        window.latest=payload;
+        if(frames[1]) toDetail(event,payload);
+      }
+      if(event==="inspector-action") emit(event,payload);
+      if(method==="host.listPluginBacklinks") reply({type:"res",reqId,ok:true,result:{items:[]}});
       if(type==="event" && event==="page-context") reports.push(payload);
       if(type==="event" && event==="open-object-result") results.push({...payload,visible:reports.at(-1)?.key});
       if(method==="invoke"){
-        if(params.action==="diagram.gallery") galleryReads++;
+        if(params.action==="diagram.gallery") detail ? inspectorReads++ : galleryReads++;
+        if(detail && params.action==="diagram.gallery" && window.failNextRead){
+          window.failNextRead=false;
+          reply({type:"res",reqId,ok:false,error:{message:"模拟读取失败"}});
+          return;
+        }
         if(window.failSave && params.action==="diagram.save"){
-          send({type:"res",reqId,ok:false,error:{message:"模拟保存失败"}});
+          reply({type:"res",reqId,ok:false,error:{message:"模拟保存失败"}});
           return;
         }
         const workspaceRoot=(await (await fetch('/api/state')).json()).workspaceRoot;
@@ -48,11 +67,68 @@ def verify_page(context, url, root, cli, file, out):
           window.holdGallery=false;
           await new Promise(resolve=>window.releaseGallery=resolve);
         }
-        send({type:"res",reqId,ok:response.ok,result,error:{message:result.error}});
+        reply({type:"res",reqId,ok:response.ok,result,error:{message:result.error}});
       }
     }
     </script><iframe src="/index.html?mode=embedded&instanceId=isolated"></iframe>"""))
-    host.goto(url + "/test-host")
+    host.goto(url + ("/test-host?docked" if docked else "/test-host"))
+    return host, errors
+
+
+def verify_inspector(context, url, root):
+    host, errors = open_host(context, url, root, docked=True)
+    try:
+        gallery = host.frame_locator("iframe").first
+        cards = gallery.locator("article .heading")
+        cards.nth(1).wait_for()
+        # 挂载详情，扣住第一次响应。在此期间模拟宿主刷新，并在真实画廊连续选两张图。
+        host.evaluate("""() => {
+          window.holdGallery=true;
+          const frame=document.createElement("iframe");
+          frame.src="/index.html?mode=embedded&instanceId=detail&panel=inspector";
+          document.body.style.display="flex";
+          document.body.append(frame);
+        }""")
+        host.wait_for_function("!!window.releaseGallery")
+        host.evaluate('for(let i=0;i<5;i++) toDetail("refresh")')
+        cards.first.click()
+        host.wait_for_function("!!window.latest?.key")
+        first = host.evaluate("latest.key")
+        cards.nth(1).click()
+        host.wait_for_function("first=>latest.key && latest.key!==first", arg=first)
+        detail = host.frame_locator("iframe").nth(1)
+        title = detail.locator(".drawer-head strong")
+        host.evaluate("releaseGallery()")
+        expect(title).to_have_text(cards.nth(1).inner_text())
+        cards.first.click()
+        host.wait_for_function("first=>latest.key===first", arg=first)
+        expect(title).to_have_text(cards.first.inner_text())
+        assert host.evaluate("inspectorReads") == 2
+
+        # 区分取消选择、找不到图示与读取失败。恢复时保留最新选择。
+        host.evaluate('toDetail("inspector-sync",{...latest,key:""})')
+        detail.get_by_text("未选中图示", exact=True).wait_for()
+        host.evaluate('toDetail("inspector-sync",{...latest,key:"missing"})')
+        detail.get_by_text("未找到选中的图示", exact=True).wait_for()
+        host.evaluate('window.failNextRead=true; toDetail("refresh")')
+        detail.get_by_text("图示详情读取失败", exact=True).wait_for()
+        detail.get_by_role("button", name="重新读取").click()
+        detail.get_by_text("未找到选中的图示", exact=True).wait_for()
+        host.evaluate('toDetail("inspector-sync", latest)')
+        expect(title).to_have_text(cards.first.inner_text())
+        assert host.evaluate("inspectorReads") == 4
+        assert not errors, errors
+        print("docked inspector + queued refresh + selection", flush=True)
+    except Exception:
+        print("inspector failure", errors, host.evaluate("({inspectorReads,latest})"),
+              host.frames[-1].locator("body").inner_text()[:220], flush=True)
+        raise
+    finally:
+        host.close()
+
+
+def verify_page(context, url, root, cli, file, out):
+    host, errors = open_host(context, url, root)
     plugin = host.frame_locator("iframe")
     source = root / "diagrams/items/fig1/diagram.drawio"
     digest = lambda: hashlib.sha256(source.read_bytes()).hexdigest()
