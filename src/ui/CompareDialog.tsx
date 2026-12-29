@@ -130,6 +130,7 @@ export function CompareDialog({
   revision,
   blocked,
   inspectionUnavailable,
+  onVariant,
   canApply,
   close,
   adopted,
@@ -139,6 +140,7 @@ export function CompareDialog({
   revision?: string;
   blocked: boolean;
   inspectionUnavailable?: boolean;
+  onVariant?: (variant: string) => void;
   canApply?: () => boolean;
   close: () => void;
   adopted: (pair: Pair) => void;
@@ -147,6 +149,10 @@ export function CompareDialog({
   const [variants, setVariants] = useState<string[]>(name ? [name] : []);
   const [variant, setVariant] = useState(name ?? "");
   const [pair, setPair] = useState<Pair>();
+  useEffect(() => {
+    onVariant?.(variant);
+    return () => onVariant?.("");
+  }, [onVariant, variant]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {

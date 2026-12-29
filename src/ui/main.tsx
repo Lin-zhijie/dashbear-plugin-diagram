@@ -25,7 +25,6 @@ import {
   List,
   LoaderCircle,
   Network,
-  PanelLeft,
   PanelRight,
   Pencil,
   Plus,
@@ -54,6 +53,7 @@ import {
   ready,
   reportOpen,
   reportPage,
+  variantLocation,
   sendInspectorAction,
   sendInspectorSync,
   switchRoot,
@@ -69,6 +69,7 @@ import {
 } from "./bridge";
 import { Editor } from "./Editor";
 import { Drawer } from "./Drawer";
+import { GalleryPanel, type GalleryTab } from "./GalleryPanel";
 import { ExportDialog, type ExportTarget } from "./ExportDialog";
 import { PatternLibraryModal } from "./PatternLibraryModal";
 import {
@@ -83,6 +84,7 @@ import {
   type Group,
 } from "./Figure";
 import "./style.css";
+import "@dashbear/ui-tokens/side-rail.css";
 
 type Draft = React.ComponentProps<typeof Editor>["draft"];
 type ViewScope = "active" | "in-use" | "unreferenced" | "recent" | "archived";
@@ -102,6 +104,7 @@ const gateLabels: Record<CheckGate, string> = {
 };
 
 const UNCLASSIFIED_CHAPTER = "__unclassified__";
+const compactGallery = window.matchMedia("(max-width: 620px)");
 
 function normalizeChapterLabel(ch?: string): string {
   return (ch || "").trim();
@@ -176,15 +179,17 @@ function App() {
     [newProfile, setNewProfile] = useState("architecture"),
     [newTemplate, setNewTemplate] = useState(""),
     [newTone, setNewTone] = useState(""),
-    [showFilters, setShowFilters] = useState(() => window.innerWidth >= 920),
     [list, setList] = useState(false),
     [sort, setSort] = useState("title");
+  const [panelOpen, setPanelOpen] = useState(() => !compactGallery.matches);
+  const [panelTab, setPanelTab] = useState<GalleryTab>("categories");
+  const panelToggle = useRef<HTMLButtonElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const filterWrapRef = useRef<HTMLDivElement>(null);
   const [exportTarget, setExportTarget] = useState<ExportTarget>();
   const [editorVersion, setEditorVersion] = useState(0);
   const [dockedInspector, setDockedInspector] = useState(false);
-  const [inspectorDirty, setInspectorDirty] = useState(false);
+  const [inspector, setInspector] = useState<Extract<InspectorActionPayload, { type: "dirty" }>>();
   const detailLocked = useRef(false);
   const focusInspectorNext = useRef(false);
   const running = useRef(false);
@@ -193,6 +198,14 @@ function App() {
   const pendingDetail = useRef<number>(undefined);
   const cancelDetail = () => window.clearTimeout(pendingDetail.current);
   useEffect(() => cancelDetail, []);
+  // 分类栏在窄窗会替代画廊。宿主缩窄时先留在当前材料，仍可手动展开分类。
+  useEffect(() => {
+    const collapse = () => {
+      if (compactGallery.matches && panelTab === "categories") setPanelOpen(false);
+    };
+    compactGallery.addEventListener("change", collapse);
+    return () => compactGallery.removeEventListener("change", collapse);
+  }, [panelTab]);
   const lastScroll = useRef(0);
   useEffect(() => {
     if (!draft && gallery.current)
@@ -563,21 +576,47 @@ function App() {
   }, [available, groupBy, manualGroups, sourceDocFilter, group, documentTree.length, activeBacklinksByKey]);
 
   // 当前选中用于检视的图示（允许查看已归档/历史代，不因折叠而丢失）
-  const current = rows.find((r) => r.key === key);
+  const selected = rows.find((r) => r.key === key);
+  // 切页签保留选择和表单，定位和链接回执只认实际可见的图示。
+  const current = dockedInspector || (panelOpen && panelTab === "details") ? selected : undefined;
+
+  function openDetail(id: string) {
+    setKey(id);
+    if (!dockedInspector) {
+      setPanelTab("details");
+      setPanelOpen(true);
+    }
+  }
+
+  function switchTab(tab: GalleryTab) {
+    if (tab === "details" && tab !== panelTab && !detailLocked.current &&
+        !available.some((row) => row.key === key)) {
+      setKey(available[0]?.key ?? "");
+    }
+    setPanelTab(tab);
+  }
+
+  function closePanel() {
+    setPanelOpen(false);
+    panelToggle.current?.focus({ preventScroll: true });
+  }
 
   useEffect(() => {
-    if (!request && !draft && !current && version) reportPage(null);
-  }, [request, current, draft, version]);
+    if (request || draft || current || !version) return;
+    const gallery = { active: "图示画廊", "in-use": "在用图示", unreferenced: "未引用图示", recent: "最近图示", archived: "已归档图示" };
+    reportPage(null, undefined, false, undefined, patternOpen ? "样板库" : modal || gallery[viewScope]);
+  }, [request, current, draft, version, viewScope, patternOpen, modal]);
 
   useEffect(() => {
     if (!dockedInspector || draft || !version) return;
-    if (current) {
-      reportPage(
-        current,
-        inspectorDirty ? "信息尚未保存，仅引用已保存版本" : undefined,
-        inspectorDirty,
-      );
-    }
+    if (!current) return;
+    const state = inspector?.key === current.key ? inspector : undefined;
+    reportPage(current, state?.dirty ? "信息尚未保存，仅引用已保存版本" : undefined, state?.dirty, undefined,
+      state?.variant ? variantLocation(state.variant, state.comparing) : "图示详情");
+  }, [dockedInspector, draft, current, version, inspector]);
+
+  useEffect(() => {
+    if (!dockedInspector || draft || !version) return;
     const focus = focusInspectorNext.current;
     focusInspectorNext.current = false;
     sendInspectorSync({
@@ -585,7 +624,7 @@ function App() {
       version,
       ...(focus ? { focus: true } : {}),
     });
-  }, [dockedInspector, draft, current, version, inspectorDirty]);
+  }, [dockedInspector, draft, current, version]);
 
   useEffect(() => {
     if (!dockedInspector) return;
@@ -605,14 +644,14 @@ function App() {
         if (running.current) refreshPending.current = true;
         else void run(refresh);
       } else if (action.type === "dirty") {
-        const nextDirty = Boolean(action.dirty);
-        detailLocked.current = nextDirty;
-        setInspectorDirty(nextDirty);
+        if (action.key !== key) return;
+        detailLocked.current = Boolean(action.dirty || action.comparing);
+        setInspector(action);
       }
     };
     window.addEventListener("inspector-action", onAction);
     return () => window.removeEventListener("inspector-action", onAction);
-  }, [dockedInspector, rows]);
+  }, [dockedInspector, rows, key]);
 
   // Wait for the drawer to commit and report its context before acknowledging.
   useEffect(() => {
@@ -651,7 +690,7 @@ function App() {
     if (current?.key !== id) {
       clearAllFilters();
       if (matches[0].archived) setViewScope("archived");
-      setKey(id);
+      openDetail(id);
       return;
     }
     reportOpen(request, current.key);
@@ -670,6 +709,14 @@ function App() {
   ]);
 
   const get = (id: string) => palettes.find((p) => p.id === id) ?? palettes[0];
+
+  function chooseCategory(scope: ViewScope, filters: { doc?: string; group?: string; chapter?: string } = {}) {
+    setViewScope(scope);
+    setSourceDocFilter(filters.doc ?? "");
+    setGroup(filters.group ?? "");
+    setChapterFilter(filters.chapter ?? "");
+    if (compactGallery.matches) closePanel();
+  }
 
   function clearAllFilters() {
     setViewScope("active");
@@ -728,8 +775,9 @@ function App() {
       }
       return;
     }
-    if (!event.detail || current) setKey(id);
-    else pendingDetail.current = window.setTimeout(() => setKey(id), 300);
+    // 面板已展开时，切页签不移动卡片，双击仍能命中原图。
+    if (!event.detail || (panelOpen && !compactGallery.matches)) openDetail(id);
+    else pendingDetail.current = window.setTimeout(() => openDetail(id), 300);
   }
 
   if (draft)
@@ -747,7 +795,7 @@ function App() {
           if (saved) {
             const created = !rows.some((r) => r.key === draft.key);
             if (created) clearAllFilters();
-            if (created || current) setKey(draft.key);
+            if (created || current) openDetail(draft.key);
             if (!created)
               setRows((prev) =>
                 prev.map((r) =>
@@ -795,7 +843,7 @@ function App() {
           xml,
         });
         clearAllFilters();
-        setKey(newKey);
+        openDetail(newKey);
       },
       source ? "已导入源图副本" : "已创建示例架构图",
     );
@@ -847,6 +895,175 @@ function App() {
                   : list
                     ? "图示列表"
                     : "图示画廊";
+
+  const categories = (
+    <nav aria-label="分类与视图导航">
+      <div className="nav-views">
+        <button
+          className={
+            viewScope === "active" && !sourceDocFilter && !group && !chapterFilter ? "sel" : ""
+          }
+          onClick={() => chooseCategory("active")}
+        >
+          <Images />
+          全部活跃
+          <span>
+            {collapseOld
+              ? activeRows.length - hiddenOldCount
+              : activeRows.length}
+          </span>
+        </button>
+
+        {embedded && (
+          <button
+            className={viewScope === "in-use" && !sourceDocFilter ? "sel" : ""}
+            onClick={() => chooseCategory("in-use")}
+          >
+            <Link2 />
+            当前在用
+            <span>{inUseActiveCount}</span>
+          </button>
+        )}
+
+        {embedded && activeBacklinks.length > 0 && (
+          <button
+            className={viewScope === "unreferenced" ? "sel" : ""}
+            onClick={() => chooseCategory("unreferenced")}
+          >
+            <Layers />
+            未被当前稿引用
+            <span>{unreferencedActiveCount}</span>
+          </button>
+        )}
+
+        <button
+          className={viewScope === "recent" ? "sel" : ""}
+          onClick={() => chooseCategory("recent")}
+        >
+          <Clock />
+          最近更新
+          <span>
+            {collapseOld
+              ? activeRows.length - hiddenOldCount
+              : activeRows.length}
+          </span>
+        </button>
+
+        <button
+          className={viewScope === "archived" ? "sel" : ""}
+          onClick={() => chooseCategory("archived")}
+        >
+          <Archive />
+          已归档
+          <span>{archivedRows.length}</span>
+        </button>
+      </div>
+
+      {embedded && documentTree.length > 0 && (
+        <TreeSection label={`按文稿（${documentTree.length}）`}>
+          {documentTree.map((doc) => {
+            const isDocActive = sourceDocFilter === doc.id;
+            return (
+              <div key={doc.id} className="nav-doc-branch">
+                <button
+                  className={isDocActive && !chapterFilter ? "sel" : ""}
+                  title={doc.title}
+                  onClick={() => chooseCategory("in-use", { doc: isDocActive ? "" : doc.id })}
+                >
+                  <FileText />
+                  <em className="nav-clip">{doc.title}</em>
+                  {doc.versionTotal && doc.versionTotal > 1 && (
+                    <small className="nav-ver-tag">v{doc.versionIndex ?? doc.versionTotal}</small>
+                  )}
+                  <span>{doc.count}</span>
+                </button>
+                {isDocActive && doc.chapters.length > 0 && (
+                  <div className="nav-sub-list">
+                    {doc.chapters.map((ch) => (
+                      <button
+                        key={ch.id}
+                        className={chapterFilter === ch.id ? "sel" : ""}
+                        title={ch.label}
+                        onClick={() =>
+                          chooseCategory("in-use", {
+                            doc: doc.id,
+                            chapter: chapterFilter === ch.id ? "" : ch.id,
+                          })
+                        }
+                      >
+                        <BookOpen />
+                        <em className="nav-clip">{ch.label}</em>
+                        <span>{ch.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </TreeSection>
+      )}
+
+      <TreeSection
+        label="集合 / 批次"
+        action={
+          <button
+            className="icon"
+            title="新建集合"
+            aria-label="新建集合"
+            onClick={() => setModal("新建集合")}
+          >
+            <FolderPlus />
+          </button>
+        }
+      >
+        {manualGroups.map((g) => (
+          <div key={g.name} className="nav-group-row">
+            <button
+              className={group === g.name ? "sel" : ""}
+              onClick={() => chooseCategory(viewScope === "archived" ? "active" : viewScope, {
+                group: group === g.name ? "" : g.name,
+              })}
+            >
+              <FolderOpen />
+              <em className="nav-clip">{g.name}</em>
+              <span>
+                {
+                  activeRows.filter(
+                    (r) =>
+                      r.groups.includes(g.name) &&
+                      (!collapseOld || r.isLatest !== false),
+                  ).length
+                }
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-del-btn"
+              title={`删除集合「${g.name}」（不删图示）`}
+              aria-label={`删除集合 ${g.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (group === g.name) setGroup("");
+                void run(
+                  () => invoke("group.delete", { group: g.name }),
+                  `已移除集合「${g.name}」`,
+                );
+              }}
+            >
+              <Trash2 />
+            </button>
+          </div>
+        ))}
+        {!manualGroups.length && (
+          <button onClick={() => setModal("新建集合")}>
+            <Plus />
+            新建集合
+          </button>
+        )}
+      </TreeSection>
+    </nav>
+  );
 
   const renderCard = (r: Row) => {
     const activeRefs = activeBacklinksByKey.get(r.key) ?? [];
@@ -984,7 +1201,7 @@ function App() {
         <div className="topbar" inert={!!modal}>
           <strong>
             <Workflow />
-            绘图台
+            绘图
           </strong>
           <ChevronRight />
           <button
@@ -1005,21 +1222,6 @@ function App() {
       )}
 
       <header className="toolbar" inert={!!modal}>
-        <button
-          className="icon"
-          title="分类导航栏"
-          aria-label="分类导航栏"
-          aria-expanded={showFilters}
-          onClick={() => {
-            if (current && !dockedInspector && innerWidth <= 940) {
-              setKey("");
-              setShowFilters(true);
-            } else setShowFilters(!showFilters);
-          }}
-        >
-          <PanelLeft />
-        </button>
-
         <label className="search">
           <Search />
           <input
@@ -1277,247 +1479,19 @@ function App() {
           新建图示
         </button>
         <button
-          className="icon"
-          aria-label="图示详情"
-          title={dockedInspector ? "在右侧栏查看图示详情" : "图示详情"}
-          aria-expanded={!!current}
-          disabled={!available.length}
-          onClick={() => {
-            if (dockedInspector) {
-              const targetKey = current?.key || available[0]?.key || "";
-              if (!targetKey) return;
-              focusInspectorNext.current = true;
-              if (key === targetKey) {
-                sendInspectorSync({ key: targetKey, version, focus: true });
-              } else {
-                setKey(targetKey);
-              }
-              return;
-            }
-            setKey(current ? "" : available[0].key);
-          }}
+          ref={panelToggle}
+          className="icon gallery-toggle"
+          aria-label="分类与图示详情"
+          title={panelOpen ? "收起右栏" : "展开分类与图示详情"}
+          aria-controls="gallery-panel"
+          aria-expanded={panelOpen}
+          onClick={() => setPanelOpen(!panelOpen)}
         >
           <PanelRight />
         </button>
       </header>
 
-      <div
-        inert={!!modal}
-        className={"body " + (current && !dockedInspector ? "detail" : "")}
-      >
-        {showFilters && (
-          <nav
-            aria-label="分类与视图导航"
-            onClick={(e) => {
-              if (
-                innerWidth <= 620 &&
-                (e.target as HTMLElement).closest("nav>button,nav section>button")
-              )
-                setShowFilters(false);
-            }}
-          >
-            <div className="nav-views">
-              <button
-                className={
-                  viewScope === "active" && !sourceDocFilter && !group && !chapterFilter ? "sel" : ""
-                }
-                onClick={() => {
-                  setViewScope("active");
-                  setSourceDocFilter("");
-                  setGroup("");
-                  setChapterFilter("");
-                }}
-              >
-                <Images />
-                全部活跃
-                <span>
-                  {collapseOld
-                    ? activeRows.length - hiddenOldCount
-                    : activeRows.length}
-                </span>
-              </button>
-
-              {embedded && (
-                <button
-                  className={viewScope === "in-use" && !sourceDocFilter ? "sel" : ""}
-                  onClick={() => {
-                    setViewScope("in-use");
-                    setSourceDocFilter("");
-                    setGroup("");
-                    setChapterFilter("");
-                  }}
-                >
-                  <Link2 />
-                  当前在用
-                  <span>{inUseActiveCount}</span>
-                </button>
-              )}
-
-              {embedded && activeBacklinks.length > 0 && (
-                <button
-                  className={viewScope === "unreferenced" ? "sel" : ""}
-                  onClick={() => {
-                    setViewScope("unreferenced");
-                    setSourceDocFilter("");
-                    setGroup("");
-                    setChapterFilter("");
-                  }}
-                >
-                  <Layers />
-                  未被当前稿引用
-                  <span>{unreferencedActiveCount}</span>
-                </button>
-              )}
-
-              <button
-                className={viewScope === "recent" ? "sel" : ""}
-                onClick={() => {
-                  setViewScope("recent");
-                  setSourceDocFilter("");
-                  setGroup("");
-                  setChapterFilter("");
-                }}
-              >
-                <Clock />
-                最近更新
-                <span>
-                  {collapseOld
-                    ? activeRows.length - hiddenOldCount
-                    : activeRows.length}
-                </span>
-              </button>
-
-              <button
-                className={viewScope === "archived" ? "sel" : ""}
-                onClick={() => {
-                  setViewScope("archived");
-                  setSourceDocFilter("");
-                  setGroup("");
-                  setChapterFilter("");
-                }}
-              >
-                <Archive />
-                已归档
-                <span>{archivedRows.length}</span>
-              </button>
-            </div>
-
-            {embedded && documentTree.length > 0 && (
-              <TreeSection label={`按文稿（${documentTree.length}）`}>
-                {documentTree.map((doc) => {
-                  const isDocActive = sourceDocFilter === doc.id;
-                  return (
-                    <div key={doc.id} className="nav-doc-branch">
-                      <button
-                        className={isDocActive && !chapterFilter ? "sel" : ""}
-                        title={doc.title}
-                        onClick={() => {
-                          setViewScope("in-use");
-                          setGroup("");
-                          if (isDocActive) {
-                            setSourceDocFilter("");
-                            setChapterFilter("");
-                          } else {
-                            setSourceDocFilter(doc.id);
-                            setChapterFilter("");
-                          }
-                        }}
-                      >
-                        <FileText />
-                        <em className="nav-clip">{doc.title}</em>
-                        {doc.versionTotal && doc.versionTotal > 1 && (
-                          <small className="nav-ver-tag">v{doc.versionIndex ?? doc.versionTotal}</small>
-                        )}
-                        <span>{doc.count}</span>
-                      </button>
-                      {isDocActive && doc.chapters.length > 0 && (
-                        <div className="nav-sub-list">
-                          {doc.chapters.map((ch) => (
-                            <button
-                              key={ch.id}
-                              className={chapterFilter === ch.id ? "sel" : ""}
-                              title={ch.label}
-                              onClick={() =>
-                                setChapterFilter(chapterFilter === ch.id ? "" : ch.id)
-                              }
-                            >
-                              <BookOpen />
-                              <em className="nav-clip">{ch.label}</em>
-                              <span>{ch.count}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </TreeSection>
-            )}
-
-            <TreeSection
-              label="集合 / 批次"
-              action={
-                <button
-                  className="icon"
-                  title="新建集合"
-                  aria-label="新建集合"
-                  onClick={() => setModal("新建集合")}
-                >
-                  <FolderPlus />
-                </button>
-              }
-            >
-              {manualGroups.map((g) => (
-                <div key={g.name} className="nav-group-row">
-                  <button
-                    className={group === g.name ? "sel" : ""}
-                    onClick={() => {
-                      if (viewScope === "archived") setViewScope("active");
-                      setSourceDocFilter("");
-                      setChapterFilter("");
-                      setGroup(group === g.name ? "" : g.name);
-                    }}
-                  >
-                    <FolderOpen />
-                    <em className="nav-clip">{g.name}</em>
-                    <span>
-                      {
-                        activeRows.filter(
-                          (r) =>
-                            r.groups.includes(g.name) &&
-                            (!collapseOld || r.isLatest !== false),
-                        ).length
-                      }
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="nav-del-btn"
-                    title={`删除集合「${g.name}」（不删图示）`}
-                    aria-label={`删除集合 ${g.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (group === g.name) setGroup("");
-                      void run(
-                        () => invoke("group.delete", { group: g.name }),
-                        `已移除集合「${g.name}」`,
-                      );
-                    }}
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
-              ))}
-              {!manualGroups.length && (
-                <button onClick={() => setModal("新建集合")}>
-                  <Plus />
-                  新建集合
-                </button>
-              )}
-            </TreeSection>
-          </nav>
-        )}
-
+      <div inert={!!modal} className="body">
         <main ref={gallery}>
           {rows.length > 0 && (
             <div className="rail gallery-title">
@@ -1788,36 +1762,45 @@ function App() {
           )}
         </main>
 
-        {current && !dockedInspector && (
-          <Drawer
-            key={[
-              current.key,
-              current.title,
-              current.tone || "",
-              current.profile || "",
-              current.track || "",
-              current.chapter,
-              current.supersedes || "",
-              current.note,
-              current.diagramType,
-              current.palette,
-              String(!!current.archived),
-            ].join("\n")}
-            row={current}
-            locked={detailLocked}
-            version={version}
-            close={() => setKey("")}
-            run={run}
-            edit={() => edit(current.key)}
-            onExport={(variant) => setExportTarget({ row: current, variant })}
-            busy={busy}
-            groups={groups}
-            palettes={palettes}
-            allRows={rows}
-            backlinks={allBacklinksByKey.get(current.key) ?? []}
-            onSelectKey={(nextKey) => setKey(nextKey)}
-          />
-        )}
+        <GalleryPanel
+          open={panelOpen}
+          tab={panelTab}
+          onTab={switchTab}
+          onClose={closePanel}
+          hostInspector={dockedInspector}
+          categories={categories}
+        >
+          {selected && !dockedInspector && (
+            <Drawer
+              key={[
+                selected.key,
+                selected.title,
+                selected.tone || "",
+                selected.profile || "",
+                selected.track || "",
+                selected.chapter,
+                selected.supersedes || "",
+                selected.note,
+                selected.diagramType,
+                selected.palette,
+                String(!!selected.archived),
+              ].join("\n")}
+              row={selected}
+              locked={detailLocked}
+              version={version}
+              visible={!!current}
+              run={run}
+              edit={() => edit(selected.key)}
+              onExport={(variant) => setExportTarget({ row: selected, variant })}
+              busy={busy}
+              groups={groups}
+              palettes={palettes}
+              allRows={rows}
+              backlinks={allBacklinksByKey.get(selected.key) ?? []}
+              onSelectKey={openDetail}
+            />
+          )}
+        </GalleryPanel>
       </div>
 
       {exportTarget && (
@@ -2197,7 +2180,7 @@ function App() {
         onCreated={async (created) => {
           await run(refresh, `已基于样板创建「${created.title}」`);
           if (created.key) {
-            setKey(created.key);
+            openDetail(created.key);
             if (created.engine === "drawio") {
               void edit(created.key);
             }
@@ -2361,13 +2344,9 @@ function InspectorApp() {
             setSelectedKey(nextKey);
             sendInspectorAction({ type: "select", key: nextKey });
           }}
-          onDirtyChange={(dirty) =>
-            sendInspectorAction({ type: "dirty", key: current.key, dirty })
+          onDirtyChange={(dirty, variant, comparing) =>
+            sendInspectorAction({ type: "dirty", key: current.key, dirty, variant, comparing })
           }
-          close={() => {
-            setSelectedKey("");
-            sendInspectorAction({ type: "close" });
-          }}
           run={run}
           edit={() => sendInspectorAction({ type: "edit", key: current.key })}
           onExport={(variant) =>

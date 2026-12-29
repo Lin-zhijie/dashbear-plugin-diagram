@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import {
   Pencil,
-  PanelRightClose,
   FolderOpen,
   FileText,
   Check,
@@ -33,6 +32,7 @@ import {
   openFolder,
   openPluginLink,
   reportPage,
+  variantLocation,
   type ArtifactWorkspace,
   type BacklinkItem,
   type CheckGate,
@@ -225,7 +225,7 @@ export function Drawer({
   row: r,
   locked,
   version,
-  close,
+  visible = true,
   edit,
   onExport,
   run,
@@ -241,7 +241,7 @@ export function Drawer({
   row: Row;
   locked: React.RefObject<boolean>;
   version: number;
-  close: () => void;
+  visible?: boolean;
   edit: () => void;
   onExport: (variant?: string) => void;
   run: RunAction;
@@ -252,7 +252,7 @@ export function Drawer({
   backlinks?: BacklinkItem[];
   onSelectKey?: (key: string) => void;
   docked?: boolean;
-  onDirtyChange?: (dirty: boolean) => void;
+  onDirtyChange?: (dirty: boolean, variant?: string, comparing?: boolean) => void;
 }) {
   const { key } = r;
   const [compare, setCompare] = useState(false);
@@ -288,11 +288,13 @@ export function Drawer({
     "/exports/figure.pdf}";
   useEffect(() => {
     if (docked) {
-      onDirtyChange?.(dirty || compare);
+      onDirtyChange?.(dirty, variant, compare);
       return () => onDirtyChange?.(false);
     }
-    reportPage(r, dirty ? "信息尚未保存，仅引用已保存版本" : undefined, dirty);
-  }, [r, dirty, compare, docked, onDirtyChange]);
+    if (!visible) return;
+    reportPage(r, dirty ? "信息尚未保存，仅引用已保存版本" : undefined, dirty, undefined,
+      variant ? variantLocation(variant, compare) : "图示详情");
+  }, [r, dirty, compare, variant, docked, visible, onDirtyChange]);
   useEffect(() => {
     locked.current = dirty || compare;
     return () => {
@@ -345,7 +347,7 @@ export function Drawer({
   return (
     <aside className={`drawer${docked ? " is-docked" : ""}`} aria-label="图示详情">
       <div className="rail drawer-head">
-        <strong title={r.title}>{docked ? r.title : "图示详情"}</strong>
+        <strong title={r.title}>{r.title}</strong>
         <div className="space" />
         <button disabled={busy} onClick={edit}>
           <Pencil />
@@ -393,16 +395,6 @@ export function Drawer({
         >
           <FolderOpen />
         </button>
-        {!docked && (
-          <button
-            className="icon"
-            aria-label="关闭详情"
-            title="关闭详情"
-            onClick={close}
-          >
-            <PanelRightClose />
-          </button>
-        )}
       </div>
       <div className="drawer-scroll">
         <fieldset disabled={busy}>

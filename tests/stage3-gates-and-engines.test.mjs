@@ -192,7 +192,7 @@ test("asset embed-pack 输出无分号 data-URI 并登记 assets-manifest.json�
   assert.equal(manifest.assets[0].sourceNote, "自测实验图");
 });
 
-test("Stage 5：绘图台 check 自动联动课题 .dashbear/facts.json 拦截跨台口径禁词与占位符", async (t) => {
+test("Stage 5：绘图 check 自动联动课题 .dashbear/facts.json 拦截跨插件口径禁词与占位符", async (t) => {
   const { root } = await setup(t);
   await fs.mkdir(path.join(root, ".dashbear"), { recursive: true });
   await fs.writeFile(

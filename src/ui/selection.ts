@@ -17,6 +17,7 @@ type EditorUI = {
     };
   };
   currentPage?: { getId(): string };
+  pages?: { getId(): string }[];
 };
 type DrawWindow = Window & {
   App?: { initPluginCallback(): void };
@@ -51,6 +52,17 @@ export function observeEditor(ui: EditorUI, update: () => void) {
   graph.addListener("editingStopped", stopped);
   return {
     editing: () => graph.isEditing(),
+    location(unsaved: boolean) {
+      const index = ui.pages?.findIndex(p => p.getId() === ui.currentPage?.getId()) ?? -1;
+      const page = index >= 0 ? `画布第 ${index + 1} 页` : "画布";
+      if (unsaved) return page;
+      const cells = graph.getSelectionCells();
+      if (!cells.length) return page;
+      const first = cells[0];
+      if (cells.length === 1 && first && /^[\w.-]{1,48}$/.test(first.id))
+        return `${page} · ${first.edge ? "连线" : "节点"} ${first.id}`;
+      return `${page} · 选中 ${cells.length} 项`;
+    },
     selection(xml?: string) {
       const cells = graph.getSelectionCells().filter((c) => c.edge || c.vertex);
       if (!cells.length || !xml) return;

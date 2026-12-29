@@ -82,7 +82,7 @@ test("版本演进链纯逻辑：图类对齐、防环校验、代次计算与�
   ]);
 });
 
-test("绘图台版本链、归档、自动建集合、图类对齐与批量操作全链路", async () => {
+test("绘图版本链、归档、自动建集合、图类对齐与批量操作全链路", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "dashbear-diagram-gov-"));
   try {
     // 1. create 自动按 profile 对齐 diagramType，并自动创建不存在的集合

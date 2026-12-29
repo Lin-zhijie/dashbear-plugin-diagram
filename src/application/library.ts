@@ -849,7 +849,7 @@ export async function library(
       );
       if (action === "overview.summary")
         return {
-          title: "绘图台",
+          title: "绘图",
           metrics: [
             { label: "图示", value: rows.length },
             { label: "受保护", value: rows.filter((r) => r.protected).length },

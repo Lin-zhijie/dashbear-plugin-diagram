@@ -6,7 +6,7 @@ import {
   AlertCircle,
   GitCompare,
 } from "lucide-react";
-import { embedded, invoke, reportPage, type Palette, type Row } from "./bridge";
+import { embedded, invoke, reportPage, variantLocation, type Palette, type Row } from "./bridge";
 import { observeEditor, registerEditor } from "./selection";
 import { CompareDialog } from "./CompareDialog";
 import { PalettePicker } from "./Figure";
@@ -138,6 +138,9 @@ export function Editor({
     [error, setError] = useState(false);
   const [stage, setStage] = useState("");
   const [compare, setCompare] = useState(false);
+  const [variant, setVariant] = useState("");
+  const comparing = useRef<string | undefined>(undefined);
+  const refreshLocation = useRef(() => {});
   const [revision, setRevision] = useState(draft.actualSha256);
   const [unsaved, setUnsaved] = useState(false);
   const [candidates, setCandidates] = useState<number>();
@@ -228,9 +231,13 @@ export function Editor({
         latest.current,
         detail,
         unsaved,
-        unsaved ? undefined : inspector.current?.selection(latest.current.xml),
+        unsaved || comparing.current !== undefined ? undefined : inspector.current?.selection(latest.current.xml),
+        comparing.current !== undefined
+          ? variantLocation(comparing.current, true)
+          : inspector.current?.location(unsaved) ?? "画布",
       );
     }
+    refreshLocation.current = report;
     report();
     let receivePreview: ((png?: string) => void) | undefined;
     const post = (v: object) =>
@@ -444,6 +451,10 @@ export function Editor({
       removeEventListener("beforeunload", before);
     };
   }, []);
+  useEffect(() => {
+    comparing.current = compare ? variant : undefined;
+    refreshLocation.current();
+  }, [compare, variant]);
   return (
     <section className="editor">
       <header>
@@ -492,6 +503,7 @@ export function Editor({
       {compare && (
         <CompareDialog
           id={draft.key}
+          onVariant={setVariant}
           revision={revision}
           blocked={busy || unsaved}
           inspectionUnavailable={!inspector.current}

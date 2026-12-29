@@ -123,12 +123,66 @@ def run(root, out):
                 return tab.locator("article").first.evaluate("""card => [card, card.querySelector('.preview'), card.querySelector('.heading')].map(e=>[e.offsetWidth,e.offsetHeight])""")
             card = tab.locator("article").first
             initial = dimensions()
+            panel = tab.locator("#gallery-panel")
+            categories = panel.get_by_role("tab", name="分类")
+            details = panel.get_by_role("tab", name="图示详情")
+            toggle = tab.get_by_role("button", name="分类与图示详情")
+            assert categories.get_attribute("aria-selected") == "true"
+            assert tab.locator("main").bounding_box()["x"] == 0
+            assert panel.bounding_box()["x"] == tab.locator("main").bounding_box()["width"]
+            assert panel.bounding_box()["width"] == 336
+            handle = panel.get_by_role("separator")
+            grip = handle.bounding_box()
+            x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+            tab.mouse.move(x, y)
+            tab.mouse.down()
+            tab.mouse.move(x - 40, y)
+            tab.mouse.up()
+            assert panel.bounding_box()["width"] == 376
+            tab.reload()
+            categories.wait_for()
+            assert panel.bounding_box()["width"] == 376
+            tab.get_by_role("button", name="样板库", exact=True).click()
+            pattern = tab.locator(".pattern-detail-pane")
+            assert pattern.bounding_box()["width"] == 376
+            pattern.locator(".pattern-init-form").wait_for()
+            pattern.get_by_role("separator").press("Home")
+            assert pattern.bounding_box()["width"] == 256
+            assert pattern.locator(".pattern-detail-scroll").evaluate("e => e.scrollWidth <= e.clientWidth")
+            pattern.get_by_role("separator").dblclick()
+            assert pattern.bounding_box()["width"] == 336
+            tab.get_by_role("button", name="关闭样板库").click()
+            assert panel.bounding_box()["width"] == 336
+            initial_panel = panel.bounding_box()
+            categories.press("End")
+            assert details.get_attribute("aria-selected") == "true" and details.evaluate("e=>e===document.activeElement")
+            details.press("ArrowLeft")
+            assert categories.get_attribute("aria-selected") == "true"
+            assert not tab.locator(".drawer").is_visible()
             card.locator(".heading").click()
             tab.locator(".drawer").wait_for()
             assert dimensions() == initial
+            assert panel.bounding_box() == initial_panel
+            assert details.get_attribute("aria-selected") == "true"
             tab.screenshot(path=out / "gallery.png")
             tab.get_by_role("button", name="关闭详情").click()
+            # 收起面板后，新增的横向空间交给画廊，卡片和预览的高度保持不变。
+            assert [h for _, h in dimensions()] == [h for _, h in initial]
+            assert not panel.is_visible() and tab.locator("main").bounding_box()["width"] == 1360
+            toggle.click()
             assert dimensions() == initial
+            assert details.get_attribute("aria-selected") == "true"
+            categories.click()
+            panel.get_by_role("button", name="最近更新").click()
+            card.locator(".heading").click()
+            categories.click()
+            assert "sel" in panel.get_by_role("button", name="最近更新").get_attribute("class")
+            panel.get_by_role("button", name="已归档").click()
+            details.click()
+            panel.get_by_text("当前分类下没有图示").wait_for()
+            categories.click()
+            panel.get_by_role("button", name="全部活跃").click()
+            panel.get_by_label("收起分类").click()
             metrics["galleryDimensions"] = initial
             card.hover()
             card.get_by_role("button", name="导出", exact=True).click()
@@ -139,7 +193,7 @@ def run(root, out):
             tab.screenshot(path=out / "export.png")
             tab.keyboard.press("Escape")
             dialog.wait_for(state="hidden")
-            assert not renders and not tab.locator(".drawer").count()
+            assert not renders and not tab.locator(".drawer").is_visible()
             card.locator(".visual").dblclick()
             tab.locator('iframe[data-stage="load"]').wait_for()
             frame = tab.frames[1]
@@ -240,6 +294,9 @@ def run(root, out):
             tab.locator('input[name="root"]').fill(str(another))
             tab.locator("form button.primary").click()
             tab.locator(".workspace", has_text="other").wait_for()
+            details.click()
+            panel.get_by_text("当前分类下没有图示").wait_for()
+            categories.click()
             tab.locator("header .primary").click()
             tab.locator('input[name="title"]').fill("新建图示")
             tab.locator('input[name="key"]').fill("fig2")

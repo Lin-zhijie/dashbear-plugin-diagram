@@ -20,6 +20,8 @@ import { doctor } from "../dist/application/runtime.js";
 
 test("SDK 实例、唯一引导工具及 L2 字符上限", async (t) => {
   const { plugin, overridePath } = await setup(t);
+  assert.equal(plugin.manifest.displayName, "绘图");
+  assert.equal(plugin.manifest.standaloneName, "绘图");
   const server = new McpServer({ name: "diagram-test", version: "0.1.0" });
   plugin.registerMcpTools(server, { mode: "embedded" }, { id: "test" });
   await server.close();
@@ -266,7 +268,7 @@ test("独立服务健康探测、目录切换、请求隔离、双模共享存�
     });
   assert.equal((await fetch(uiUrl + "/health")).status, 200);
   assert.equal((await fetch(uiUrl + "/mcp")).status, 404);
-  assert.match(await (await fetch(uiUrl)).text(), /绘图台/);
+  assert.match(await (await fetch(uiUrl)).text(), /<title>绘图 · DashBear Diagram<\/title>/);
   const payload = { workspaceRoot: root, action: "diagram.list" };
   assert.equal(
     (await post("/api/bridge/invoke", payload, "https://example.org")).status,

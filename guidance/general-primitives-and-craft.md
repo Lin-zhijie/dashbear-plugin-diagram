@@ -2,8 +2,8 @@
 
 ## 一、双引擎分工
 
-1. **概念/架构/机理/展板类（`engine: "drawio"`）**：始终输出**未压缩 UTF-8 可编辑 `.drawio` XML（标准 `<mxGraphModel>` 结构）**，便于研究者随时在绘图台内拖拽精修。
-2. **定量实验数据图（`engine: "matplotlib"`）**：曲线、柱状图、CDF、误差棒、帕累托散点等数值图应使用 Python `matplotlib` 脚本（`sources/chart.py` + `sources/data.json`），300 DPI 输出 `thumb.png` 与 `exports/figure.svg|pdf`，同样纳入 `diagrams/items/<key>/` 统一管理与写作台血缘引用。
+1. **概念/架构/机理/展板类（`engine: "drawio"`）**：始终输出**未压缩 UTF-8 可编辑 `.drawio` XML（标准 `<mxGraphModel>` 结构）**，便于研究者随时在「绘图」中拖拽精修。
+2. **定量实验数据图（`engine: "matplotlib"`）**：曲线、柱状图、CDF、误差棒、帕累托散点等数值图应使用 Python `matplotlib` 脚本（`sources/chart.py` + `sources/data.json`），300 DPI 输出 `thumb.png` 与 `exports/figure.svg|pdf`，同样纳入 `diagrams/items/<key>/` 统一管理，供「中文写作」追溯引用来源。
 
 ## 二、draw.io 工程硬红线
 

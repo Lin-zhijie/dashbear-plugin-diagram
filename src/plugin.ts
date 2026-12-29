@@ -65,7 +65,7 @@ export function createDashBearPlugin(
     server.registerTool(
       "diagram_get_guidance",
       {
-        title: "绘图台指导",
+        title: "绘图指导",
         description:
           "论文配图先用 category=bootstrap 读取绘图原则，entryId 阅读专题。cli.commands 列出当前身份的全部命令，首次使用或版本变化时按 cli.help 核对配套目录。",
         inputSchema: guideSchema,

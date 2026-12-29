@@ -37,10 +37,11 @@ def open_host(context, url, root, docked=False):
       const reply=msg=>post(e.source,msg);
       const {type, event, payload, method, reqId, params}=e.data;
       if(type==="ready"){
-        reply({type:"init",payload:{assetUrlBase:"/assets/",scope:{displayName:"隔离测试"},hostInspector:docked}});
+        reply({type:"init",payload:{assetUrlBase:"/assets/",scope:{displayName:"隔离测试"},...(docked?{hostInspector:true}:{sideRailWidth:376})}});
         if(!docked) emit("open-object",{requestId:"init",kind:"diagram",path:"diagrams/items/fig1/diagram.drawio"});
         if(detail && window.latest) toDetail("inspector-sync",latest);
       }
+      if(event==="side-rail-width") window.railWidth=payload.width;
       if(event==="inspector-sync"){
         window.latest=payload;
         if(frames[1]) toDetail(event,payload);
@@ -148,24 +149,91 @@ def verify_page(context, url, root, cli, file, out):
         cli("group", "create", "--group", "更新测试")
         host.evaluate('for(let i=0;i<5;i++) emit("refresh"); emit("open-object",{requestId:"queued",key:"fig1"})')
         host.evaluate('releaseGallery()')
-        plugin.get_by_role("navigation").get_by_text("更新测试").wait_for()
         wait('results.at(-1)?.requestId==="queued" && results.at(-1).ok')
         assert host.evaluate("galleryReads") == 3
         assert plugin.locator(".drawer img").get_attribute("src") == thumb
+        panel = plugin.locator("#gallery-panel")
+        categories = panel.get_by_role("tab", name="分类")
+        details = panel.get_by_role("tab", name="图示详情")
+        expect(details).to_have_attribute("aria-selected", "true")
+        assert panel.bounding_box()["width"] == 376
+        panel.get_by_role("separator").press("ArrowLeft")
+        wait("window.railWidth > 376")
+        assert panel.bounding_box()["width"] == host.evaluate("window.railWidth")
+        host.evaluate('emit("side-rail-width",{width:336})')
+        expect(panel).to_have_css("width", "336px")
+        # 两组会话栏收起 / 展开尺寸。auto-fill 保留空轨道，少量图示也可核对容量。
+        grid = plugin.locator(".grid").first
+        heights = []
+        widths = [(1408, 4), (1248, 3), (1268, 4), (1100, 3), (900, 2), (730, 1), (1408, 4)]
+        for width, columns in widths:
+            host.set_viewport_size({"width": width, "height": 800})
+            assert panel.bounding_box()["width"] == 336
+            layout = grid.evaluate("""grid => {
+              const card = grid.querySelector('article');
+              const css = getComputedStyle(grid);
+              const tracks = css.gridTemplateColumns.split(' ').map(parseFloat);
+              return {
+                columns: tracks.length,
+                heights: [card, card.querySelector('.preview'), card.querySelector('.heading')].map(e => e.offsetHeight),
+                extent: tracks.reduce((sum, w) => sum + w, 0) + (tracks.length - 1) * parseFloat(css.columnGap),
+                width: grid.clientWidth,
+                overflow: grid.scrollWidth > grid.clientWidth
+              };
+            }""")
+            assert layout["columns"] == columns and not layout["overflow"], (width, layout)
+            assert abs(layout["extent"] - layout["width"]) <= 1, (width, layout)
+            heights.append(layout["heights"])
+        assert all(h == heights[0] for h in heights), heights
+        host.set_viewport_size({"width": 1100, "height": 800})
+        before_switch = plugin.locator("main").bounding_box()
+        categories.click()
+        wait('reports.at(-1)?.key==="diagram:view:gallery"')
+        plugin.get_by_role("navigation").get_by_text("更新测试").wait_for()
+        expect(plugin.locator(".drawer")).to_be_hidden()
+        assert plugin.locator("main").bounding_box() == before_switch
+        assert host.evaluate("reports.slice(0,-1).every(r=>r?.key==='fig1')")
+        assert panel.bounding_box()["x"] == before_switch["width"]
+        panel.get_by_role("button", name="最近更新").click()
+        wait('reports.at(-1)?.title==="最近图示"')
+        panel.get_by_role("button", name="全部活跃").click()
+        wait('reports.at(-1)?.title==="图示画廊"')
+        host.mouse.move(0, 0)
+        host.screenshot(path=out / "embedded-categories.png")
         host.evaluate('emit("open-object",{requestId:"conflict",key:"other",path:"diagrams/items/fig1/diagram.drawio"})')
         wait('results.at(-1)?.requestId==="conflict" && results.at(-1).ok===false')
         host.evaluate('emit("open-object",{requestId:"absent",path:"diagrams/items/fig1/variants/missing.drawio"})')
         wait('results.at(-1)?.requestId==="absent" && !results.at(-1).ok')
         host.evaluate('emit("open-object",{requestId:"same",key:"fig1"})')
         wait('results.at(-1)?.requestId==="same" && results.at(-1).ok')
+        expect(details).to_have_attribute("aria-selected", "true")
+        assert host.evaluate("results.at(-1).visible") == "fig1"
+        detail_start = host.evaluate("reports.length-1")
         initial = host.evaluate("reports.at(-1)")
         assert initial["path"] == "diagrams/items/fig1/diagram.drawio" and initial["revision"] == before
+        # New hosts omit hostInspector. One iframe keeps the gallery, detail and location together.
+        for width in (1100, 900, 730, 540, 1100):
+            host.set_viewport_size({"width": width, "height": 800})
+            assert host.locator("iframe").count() == 1
+            assert not host.evaluate("window.latest")
+            expect(plugin.locator(".drawer")).to_be_visible()
+            assert plugin.locator(".toolbar").evaluate("e => e.scrollWidth <= e.clientWidth")
+            assert host.evaluate("reports.at(-1).key") == "fig1"
+            assert panel.evaluate("e => e.scrollWidth <= e.clientWidth")
+            assert plugin.locator(".drawer-scroll").evaluate("e => e.scrollWidth <= e.clientWidth")
+            if width >= 730:
+                expect(plugin.locator("main")).to_be_visible()
+            else:
+                expect(plugin.locator("main")).to_be_hidden()
+        host.screenshot(path=out / "embedded-details.png")
         plugin.locator(".drawer").get_by_role("button", name="编辑", exact=True).click()
         plugin.locator('iframe[data-stage="load"]').wait_for()
         editor = plugin.frame_locator(".editor > iframe")
         node = editor.get_by_text("输入特征", exact=True).first
         node.click()
         wait('reports.at(-1)?.selection?.includes("[a0] 输入特征")')
+        assert host.evaluate('reports.at(-1).location.endsWith("节点 a0")')
+        assert "输入特征" not in host.evaluate("reports.at(-1).location")
         host.keyboard.press("Control+a")
         wait('reports.at(-1)?.selection?.includes("连线 a0 → a1 [e1]")')
         node.click()
@@ -185,6 +253,7 @@ def verify_page(context, url, root, cli, file, out):
         dialog = plugin.get_by_role("dialog", name="对照变体")
         select = dialog.get_by_label("选择变体")
         select.select_option("old")
+        wait('reports.at(-1)?.location==="对照变体 old"')
         dialog.get_by_text("候选基于旧版", exact=False).wait_for()
         button = dialog.get_by_role("button", name="备份并采用")
         assert button.is_disabled() and digest() == after
@@ -224,12 +293,26 @@ def verify_page(context, url, root, cli, file, out):
         plugin.get_by_label("返回画廊").click()
         plugin.locator(".drawer").wait_for()
         assert host.evaluate("reports.at(-1).revision") == digest()
-        assert host.evaluate("reports.every(r=>r?.key==='fig1')")
+        assert host.evaluate("start=>reports.slice(start).every(r=>r?.key==='fig1')", detail_start)
         plugin.get_by_label("关闭详情").click()
-        wait("reports.at(-1)===null")
+        wait('reports.at(-1)?.title==="图示画廊"')
+        toggle = plugin.get_by_role("button", name="分类与图示详情")
+        toggle.click()
+        categories.click()
+        expect(plugin.locator("main")).to_be_hidden()
+        panel.get_by_role("button", name="最近更新").click()
+        wait('reports.at(-1)?.title==="最近图示"')
+        expect(plugin.locator("main")).to_be_visible()
+        expect(panel).to_be_hidden()
         host.evaluate('emit("open-object",{path:"diagrams/items/fig1/variants/fresh.drawio"})')
         wait('reports.at(-1)?.key==="fig1"')
         plugin.get_by_label("标题", exact=True).fill("本地临时标题")
+        wait("reports.at(-1)?.dirty")
+        categories.click()
+        wait('reports.at(-1)?.key==="diagram:view:gallery"')
+        host.evaluate('emit("open-object", {requestId:"hidden-draft",key:"other"})')
+        wait('results.at(-1)?.requestId==="hidden-draft" && !results.at(-1).ok')
+        details.click()
         wait("reports.at(-1)?.dirty")
         host.evaluate('emit("open-object", {key:"other"})')
         assert plugin.get_by_label("标题", exact=True).input_value() == "本地临时标题"

@@ -1,3 +1,5 @@
+import { connectSideRail } from "@dashbear/ui-tokens/side-rail";
+
 // 桌面父窗口是唯一的宿主 RPC 对端。内层编辑器只走自己的 JSON 消息通道。
 const params = new URLSearchParams(location.search);
 const instanceId = params.get("instanceId");
@@ -19,7 +21,7 @@ export type InspectorActionPayload =
   | { type: "select"; key: string }
   | { type: "close" }
   | { type: "refresh"; key?: string }
-  | { type: "dirty"; key: string; dirty: boolean };
+  | { type: "dirty"; key: string; dirty: boolean; variant?: string; comparing?: boolean };
 let latestInspectorSync: InspectorSyncPayload | undefined;
 export function firstInspectorSync() {
   return latestInspectorSync;
@@ -85,18 +87,24 @@ export function sendInspectorAction(payload: InspectorActionPayload) {
   if (!embedded || !hostOrigin) return;
   post({ type: "event", event: "inspector-action", payload });
 }
+export function variantLocation(variant?: string, comparing = false) {
+  const label = comparing ? "对照变体" : "变体";
+  return variant && /^[\p{L}\p{N}._-]{1,64}$/u.test(variant) ? `${label} ${variant}` : label;
+}
 let previousContext: string | undefined;
 export function reportPage(
   row: (Pick<Row, "title" | "key"> & Partial<Row>) | null,
   detail = "仅引用已保存版本",
   dirty = false,
   selection?: string,
+  location = "图示详情",
 ) {
   if (!embedded || !hostOrigin) return;
   const payload = row
     ? {
         key: row.key,
-        title: row.actualSha256 ? row.title : "未保存图示",
+        title: !row.actualSha256 ? "未保存图示" : /(:\/\/|www\.|@|\\|[\x00-\x1f])/i.test(row.title) ? "图示" : row.title.slice(0, 160),
+        location: location.slice(0, 80),
         path: row.actualSha256
           ? `diagrams/items/${row.key}/diagram.drawio`
           : undefined,
@@ -105,7 +113,7 @@ export function reportPage(
         detail,
         selection: dirty ? undefined : selection,
       }
-    : null;
+    : { key: "diagram:view:gallery", title: location };
   const serialized = JSON.stringify(payload);
   if (serialized === previousContext) return;
   previousContext = serialized;
@@ -141,10 +149,15 @@ export const ready = embedded
           applyTheme(d.payload ?? {});
         if (d.type === "init") {
           hostOrigin = e.origin;
+          connectSideRail(d.payload?.sideRailWidth, (width) =>
+            post({ type: "event", event: "side-rail-width", payload: { width } }),
+          );
           hostInspectorEnabled = Boolean(d.payload?.hostInspector);
           base = d.payload.assetUrlBase + "items/";
           title = d.payload.scope.displayName;
           resolve(title);
+        } else if (hostOrigin && d.type === "event" && d.event === "side-rail-width") {
+          connectSideRail(d.payload?.width);
         } else if (d.type === "res") {
           const task = pending.get(d.reqId);
           pending.delete(d.reqId);

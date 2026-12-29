@@ -9,7 +9,7 @@ import { scopedCatalog } from "../cli/catalog.js";
 import type { PluginGuidanceSnapshot, PluginMode } from "@dashbear/plugin-sdk";
 
 const method = [
-  "绘图台通过唯一引导 MCP 工具 diagram_get_guidance 提供 6 篇跨场景通用绘图经验，并内置独立「三维绘图样板库（5 大写作场景 × 功能小类 × 8 种风格）」；全部建图、查样板、原语、编译、补丁、门禁、评审与渲染统一走 dashbear-diagram CLI（首次使用或版本变化先跑 cli.help，参数查 schema <命令> --json）。",
+  "绘图插件通过唯一引导 MCP 工具 diagram_get_guidance 提供 6 篇跨场景通用绘图经验，并内置独立「三维绘图样板库（5 大写作场景 × 功能小类 × 8 种风格）」；全部建图、查样板、原语、编译、补丁、门禁、评审与渲染统一走 dashbear-diagram CLI（首次使用或版本变化先跑 cli.help，参数查 schema <命令> --json）。",
   "自主判断与样板路由（严禁照抄外壳）：动笔前先自行判断「写作场景（sci-paper / key-rd-grant / nsfc-grant / thesis-ppt / tech-survey）× 功能小类 × 表现风格」，按需运行 dashbear-diagram pattern list / search / show 读取该类的专属提示词、可执行约束（字号/栏宽/色系/诚信）与构图启发；随后立 1 句独一无二的「一图一精灵」tone（20–50 字），优先吸收神韵独立创作，若用 pattern init 起步也必须按真实内容深度重构，绝不做填空题。",
   "通用审美宪法：反文字墙（叶节点短词 ≤8–14 字，禁整句与大段铺贴，用图元代替文字）、三层视觉层级（唯一焦点 10–20%、主骨架 40–50%、背景退后）、保 35%–60% 呼吸留白、素底少色与灰度无损可读、按目标栏宽严防蚂蚁字（论文 89/183mm ≥6pt，Word 申报书 160mm ≥8pt，答辩 PPT ≥12pt）。",
   "通用双引擎工艺与诚信三轨：概念架构图输出可编辑未压缩 draw.io XML（真嵌套 container=1、含 <br/> 必开 html=1、嵌图无分号 image=data:image/png,<base64> + aspect=fixed、善用 primitive emit / compile --ir / patch）；定量实验图走 matplotlib 统一纳入 diagrams/items/<key>/。公开原图注明出处，3D 概念图显式标注「概念示意」，自有实拍留 photo-slot 绝不造假。",
@@ -25,7 +25,7 @@ const instructions = [
   "仅写入工作区内 diagrams/ 受控路径；人工精修、外部修改或已通过目视验收的主图不得静默覆盖，必须先核对 actualSha256 并另存变体；新版本另建 key 时必用 --supersedes 串联版本链并填 --group / --chapter，废弃草图用 dashbear-diagram archive 归档。",
   "每张图动笔前先自主判断场景/小类/风格并按需查 pattern list/show，立专属 tone 后独立创作或深度重构；须过 check --strict 并完成目标栏宽与灰度双态目视复核（自动精修硬止停 ≤3 轮），未渲染不得声称已目视验收。",
   "多页源图不适用自动单页导出，需要单页成品时先拆分再导出。",
-  "在嵌入模式交付或引用某张科研图示时，优先通过主干 research_get_topic(topicId, link={type:\"plugin\", pluginId:\"diagram\", kind:\"diagram\", key:\"<key>\"}) 生成可点击产物链接，便于研究者在侧栏预览或一键进绘图台编辑。",
+  "在嵌入模式交付或引用某张科研图示时，优先通过主干 research_get_topic(topicId, link={type:\"plugin\", pluginId:\"diagram\", kind:\"diagram\", key:\"<key>\"}) 生成可点击产物链接，便于研究者在侧栏预览或一键打开「绘图」继续编辑。",
 ];
 const topics = [
   [
@@ -223,7 +223,7 @@ export class Guidance {
     );
     const snap = {
       pluginId: "diagram",
-      pluginTitle: "绘图台",
+      pluginTitle: "绘图",
       bootstrapTool:
         this.mode === "embedded"
           ? 'diagram_get_guidance(category="bootstrap")'
