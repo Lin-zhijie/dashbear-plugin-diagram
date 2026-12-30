@@ -89,6 +89,10 @@ flowchart TD
 | group.list、group.create、group.add、group.remove | group、key 或智能组的 diagramType |
 | palette.list、palette.show、palette.set | palette 指定色板 ID |
 
+嵌入时，打开画廊、列图或体检会向宿主报告全库异常。已配置后台 Agent 的宿主可用 `background.inspect` 重读磁盘，再用 `background.repair` 提交候选 ID。绘图台仅在库锁内补建缺失的总索引，或更新有完整生成摘要的旧索引。已有索引先原样备份到 `diagrams/history/index-<sha256>.md`，需要还原时可核对摘要后将备份复制回 `diagrams/README.md`。每次修复都从磁盘复查。
+
+后台不会覆盖人工改过的索引、源图、变体、单图档案或导出件。旧版无摘要索引与现有记录不符时只报告，图示不完整时暂停索引重建。未曾导出的格式不作为后台异常。独立版没有后台操作入口，仍可手动执行 `sync`。
+
 ## 目录与恢复
 
 ```text

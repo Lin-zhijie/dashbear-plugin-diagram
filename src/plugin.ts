@@ -55,6 +55,7 @@ const manifest = {
 export function createDashBearPlugin(
   options: { overridePath?: string; mode?: PluginMode } = {},
 ): DashBearPlugin {
+  const embedded = (options.mode ?? "embedded") === "embedded";
   const guide = (mode = options.mode ?? "embedded") =>
     new Guidance(mode, options.overridePath);
   const expert = () => new Guidance("embedded", options.overridePath, true);
@@ -110,13 +111,21 @@ export function createDashBearPlugin(
           return guidance().edit(payload, action === "guidance.resetEntry");
         case "runtime.check":
           return runtime();
+        case "background.inspect":
+        case "background.repair": {
+          if (!embedded) throw Error("独立版不支持后台操作");
+          const input = action === "background.inspect"
+            ? z.strictObject({}).parse(payload)
+            : z.strictObject({ ids: z.array(z.string().regex(/^[a-f0-9]{64}$/)) }).parse(payload);
+          return library(scope.workspaceRoot, action, input);
+        }
         case "diagram.saveExports":
           return saveEditorExports(scope.workspaceRoot, payload);
         case "diagram.savePreview":
           return savePreview(scope.workspaceRoot, payload);
         case "diagram.gallery":
           z.strictObject({}).parse(payload ?? {});
-          return library(scope.workspaceRoot, "gallery");
+          return library(scope.workspaceRoot, "gallery", {}, embedded);
         case "diagram.batch": {
           const parsed = z
             .strictObject({
@@ -406,7 +415,7 @@ export function createDashBearPlugin(
           return library(scope.workspaceRoot, "object.asset", parsed);
         }
         case "overview.summary":
-          return library(scope.workspaceRoot, action);
+          return library(scope.workspaceRoot, action, {}, embedded);
       }
       const op = action.replace(/^diagram[s]?\./, "").replaceAll(".", " ");
 
@@ -446,7 +455,7 @@ export function createDashBearPlugin(
           typeof render
         >[1]);
       if (needsXml && !xml) throw Error("缺少 XML");
-      return library(scope.workspaceRoot, op, { ...args, xml });
+      return library(scope.workspaceRoot, op, { ...args, xml }, embedded);
     },
   };
 }

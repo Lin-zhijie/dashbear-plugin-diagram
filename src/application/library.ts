@@ -21,6 +21,7 @@ import {
 import { getPalette, palettes, TRACKS, type VisualTrack } from "../core/palettes.js";
 import { applyXmlPatch, type PatchOp } from "../core/patch.js";
 import { nextFor, protectedNext } from "./next.js";
+import { diagramIndex, diagramIssues } from "./background.js";
 
 export const kind = z.enum([
   "architecture",
@@ -93,6 +94,7 @@ const groupsSchema = z.array(
   }),
 );
 type Args = {
+  ids?: string[];
   file?: string;
   key?: string;
   title?: string;
@@ -242,6 +244,7 @@ function galleryCheck(
 }
 
 const mutations = new Set([
+  "background.repair",
   "create",
   "add",
   "import",
@@ -270,22 +273,39 @@ export async function library(
   root: string,
   action: string,
   input: Args = {},
+  reportIssues = false,
 ): Promise<unknown> {
   const file = (...p: string[]) => within(root, "diagrams", ...p);
   const item = (key: string, ...p: string[]) =>
     file("items", segment(key), ...p);
   const key = input.key ? segment(input.key) : "";
+  if (action === "background.repair" &&
+      (!input.ids?.length || !await dirExists(await file("items")))) {
+    return library(root, "background.inspect");
+  }
   const write = mutations.has(action);
   async function execute() {
     const groupFile = await file("groups.json"),
       paletteFile = await file("palettes.json");
     const groupRaw = await read(groupFile),
       paletteRaw = await read(paletteFile);
-    const groups = groupsSchema.parse(JSON.parse(groupRaw ?? "[]"));
-    const current: string = paletteRaw
-      ? JSON.parse(paletteRaw).active
-      : palettes[0].id;
-    getPalette(current);
+    const background = action === "background.inspect" || action === "background.repair";
+    const invalidSettings: string[] = [];
+    let groups: z.infer<typeof groupsSchema> = [];
+    let current = palettes[0].id;
+    try {
+      groups = groupsSchema.parse(JSON.parse(groupRaw ?? "[]"));
+    } catch (error) {
+      if (!background) throw error;
+      invalidSettings.push(hash(groupRaw ?? ""));
+    }
+    try {
+      if (paletteRaw) current = JSON.parse(paletteRaw).active;
+      getPalette(current);
+    } catch (error) {
+      if (!background) throw error;
+      invalidSettings.push(hash(paletteRaw ?? ""));
+    }
     const members = (r: z.infer<typeof meta>) =>
       groups
         .filter((g) =>
@@ -337,6 +357,8 @@ export async function library(
         };
       }
       const xml = await read(xf);
+      if (!record && xml === null && await fileExists(sf))
+        throw Error("定量图表脚本缺少记录，拒绝覆盖 " + k);
       if ((xml === null) !== (record === null))
         throw Error("源图与记录不完整，拒绝覆盖 " + k);
       const actual = xml === null ? null : hash(xml);
@@ -355,14 +377,21 @@ export async function library(
           (record.editedBy === "human" || record.contentSha256 !== actual),
       };
     }
-    async function list() {
+    async function list(incomplete?: string[]) {
       const result = [];
       const checking = ["check", "show", "gallery"].includes(action);
       const manual = groups.filter((g) => !g.diagramType).map((g) => g.name);
       for (const d of await optionalDir(await file("items"))) {
         if (d.isSymbolicLink()) throw Error("拒绝符号链接 " + d.name);
         if (!d.isDirectory()) continue;
-        const s = await state(d.name);
+        let s;
+        try {
+          s = await state(d.name);
+        } catch (error) {
+          if (!incomplete) throw error;
+          incomplete.push(d.name);
+          continue;
+        }
         if (!s.record || s.actual === null) continue;
         if (s.engine === "drawio" && s.xml === null) continue;
         const missing: string[] = [],
@@ -563,31 +592,27 @@ export async function library(
     async function sync() {
       const rows = await list();
       const index = await file("README.md");
-      const content = [
-        "# 课题图示索引",
-        "",
-        "供论文作者定位可编辑源图。按 items 目录扫描生成，修改记录后用 dashbear-diagram sync 刷新。",
-        "",
-        "| 图示 | 类型 | 保护 |",
-        "|---|---|---|",
-        ...rows.map(
-          (r) =>
-            "| [" +
-            r.title.replace(/[\r\n\[\]|<>]/g, " ") +
-            "](items/" +
-            encodeURIComponent(r.key) +
-            "/diagram.drawio) | " +
-            r.diagramType +
-            " | " +
-            (r.protected ? "已保护" : "AI") +
-            " |",
-        ),
-        "",
-        "本表可重建。源图与记录保存在各自目录，缩略图和导出件可以再生成。",
-        "",
-      ].join("\n");
+      const content = diagramIndex(rows);
       await atomic(index, content, await read(index));
       return { count: rows.length, changed: rows.find((r) => r.key === key) };
+    }
+    if (background) {
+      const incomplete: string[] = [];
+      const rows = await list(incomplete);
+      if (action === "background.repair") {
+        await diagramIssues(root, rows, incomplete, invalidSettings, input.ids);
+        return library(root, "background.inspect");
+      }
+      return { backgroundIssues: await diagramIssues(root, rows, incomplete, invalidSettings) };
+    }
+    async function report(rows: Awaited<ReturnType<typeof list>>) {
+      if (!reportIssues) return {};
+      try {
+        return { backgroundIssues: await diagramIssues(root, rows) };
+      } catch {
+        // 索引不可读时保留正常画廊，不能以空报告清除宿主的已有异常。
+        return { backgroundIssues: undefined };
+      }
     }
     if (action === "palette list") return { active: current, palettes };
     if (action === "palette show") return getPalette(input.palette ?? current);
@@ -597,6 +622,7 @@ export async function library(
       const suggestedLineages =
         action === "gallery" ? detectSuggestedLineages(rows) : undefined;
       return {
+        ...await report(rows),
         ...(action === "gallery" && {
           items: rows,
           active: current,
@@ -849,6 +875,7 @@ export async function library(
       );
       if (action === "overview.summary")
         return {
+          ...await report(rows),
           title: "绘图",
           metrics: [
             { label: "图示", value: rows.length },
@@ -891,11 +918,12 @@ export async function library(
               .includes(input.query.toLowerCase())),
       );
       if (key && !items.length) throw Error("图示不存在 " + key);
+      const diagnostics = await report(rows);
       if (action === "list" || action === "find")
-        return { items, distribution };
+        return { items, distribution, ...diagnostics };
       return key
-        ? { ...items[0], distribution }
-        : { items, distribution };
+        ? { ...items[0], distribution, ...diagnostics }
+        : { items, distribution, ...diagnostics };
     }
     if (action === "variant list") {
       const files = await optionalDir(await item(key, "variants"));
