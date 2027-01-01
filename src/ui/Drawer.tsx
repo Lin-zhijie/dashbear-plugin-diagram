@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { diagramPath } from "../core/diagram-link";
 import {
   Pencil,
   FolderOpen,
@@ -237,6 +238,8 @@ export function Drawer({
   onSelectKey,
   docked = false,
   onDirtyChange,
+  opening,
+  onLocated,
 }: {
   row: Row;
   locked: React.RefObject<boolean>;
@@ -253,9 +256,13 @@ export function Drawer({
   onSelectKey?: (key: string) => void;
   docked?: boolean;
   onDirtyChange?: (dirty: boolean, variant?: string, comparing?: boolean) => void;
+  opening?: { variant: string; variants?: string[] };
+  onLocated?: () => void;
 }) {
   const { key } = r;
   const [compare, setCompare] = useState(false);
+  const selectedInput = React.useRef<HTMLInputElement>(null);
+  const listVersion = React.useRef(0);
   const [variants, setVariants] = useState<string[]>([]),
     [variant, setVariant] = useState(""),
     [failure, setFailure] = useState("");
@@ -293,8 +300,24 @@ export function Drawer({
     }
     if (!visible) return;
     reportPage(r, dirty ? "信息尚未保存，仅引用已保存版本" : undefined, dirty, undefined,
-      variant ? variantLocation(variant, compare) : "图示详情");
+      variant ? variantLocation(variant, compare) : "图示详情", variant);
   }, [r, dirty, compare, variant, docked, visible, onDirtyChange]);
+  useEffect(() => {
+    if (!opening || !visible || dirty || compare) return;
+    // 定位时重新核对过变体目录，较早发出的列表请求不能撤销这次选择。
+    if (opening.variants) listVersion.current++;
+    if (variant !== opening.variant || (variant && !selectedInput.current?.checked)) {
+      if (opening.variants) {
+        setVariants(opening.variants);
+        setFailure("");
+      }
+      setVariant(opening.variant);
+      return;
+    }
+    // 先提交勾选、上报位置，再确认本次请求。
+    selectedInput.current?.scrollIntoView({ block: "nearest" });
+    onLocated?.();
+  }, [opening, visible, dirty, compare, variant, variants, onLocated]);
   useEffect(() => {
     locked.current = dirty || compare;
     return () => {
@@ -302,20 +325,20 @@ export function Drawer({
     };
   }, [dirty, compare, locked]);
   useEffect(() => {
-    let active = true;
+    const seq = ++listVersion.current;
     invoke<{ variants: string[] }>("variant.list", { key })
       .then((d) => {
-        if (active) {
+        if (seq === listVersion.current) {
           setVariants(d.variants);
           setFailure("");
           setVariant((prev) => (d.variants.includes(prev) ? prev : ""));
         }
       })
       .catch((e) => {
-        if (active) setFailure(String(e));
+        if (seq === listVersion.current) setFailure(String(e));
       });
     return () => {
-      active = false;
+      listVersion.current++;
     };
   }, [key, version]);
   useEffect(() => {
@@ -375,7 +398,7 @@ export function Drawer({
             onClick={() =>
               run(async () => {
                 const path = encodeURIComponent(
-                  `diagrams/items/${key}/diagram.drawio`,
+                  diagramPath(key, variant),
                 );
                 await navigator.clipboard.writeText(
                   `dashbear://plugin/diagram/diagram/${encodeURIComponent(key)}?path=${path}`,
@@ -726,6 +749,7 @@ export function Drawer({
                       <input
                         type="radio"
                         name="variant"
+                        ref={variant === v ? selectedInput : undefined}
                         checked={variant === v}
                         onChange={() => setVariant(v)}
                       />

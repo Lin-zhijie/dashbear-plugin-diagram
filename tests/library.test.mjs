@@ -6,6 +6,33 @@ import { SaxesParser } from "saxes";
 import { setup, xml, alt } from "./fixtures.mjs";
 import { atomic, hash } from "../dist/core/storage.js";
 
+test("图示链接只交付对应版本的有效预览，缺失和过期导出交由工作台定位", async (t) => {
+  const { create, item, call } = await setup(t);
+  await create();
+  await call("variant.add", { key: "fig1", name: "v2", xml: alt });
+  const pathOf = "diagrams/items/fig1/";
+  const branch = pathOf + "variants/v2.drawio";
+  const preview = async (payload) => (await call("object.preview", { kind: "diagram", ...payload })).preview;
+  const record = path.join(item, "record.json");
+  const data = JSON.parse(await fs.readFile(record, "utf8"));
+  data.renderedFormats = { png: hash(xml), svg: hash(alt) };
+  data.variantRenders = { v2: { renderedFormats: { svg: hash(alt) } } };
+  await fs.writeFile(record, JSON.stringify(data));
+  await fs.writeFile(path.join(item, "thumb.png"), "main");
+  for (const folder of ["exports", "variants/v2/exports"]) {
+    await fs.mkdir(path.join(item, folder), { recursive: true });
+    await fs.writeFile(path.join(item, folder, "figure.svg"), "<svg/>");
+  }
+  assert.equal((await preview({ key: "fig1" })).path, pathOf + "thumb.png");
+  assert.equal((await preview({ path: branch })).path, pathOf + "variants/v2/exports/figure.svg");
+  assert.equal((await preview({ key: "fig1", path: branch })).path, pathOf + "variants/v2/exports/figure.svg");
+  for (const request of [{ key: "fig2", path: branch }, { key: "fig1", page: 2 },
+    { key: "fig1", anchor: "a" }, { path: pathOf + "variants/lost.drawio" }])
+    assert.equal(await preview(request), null);
+  await fs.writeFile(path.join(item, "variants/v2.drawio"), xml);
+  assert.equal(await preview({ key: "fig1", path: branch }), null);
+});
+
 test("排他发布、陈旧快照与临时文件回收", async (t) => {
   const { source, item } = await setup(t);
   await atomic(source, xml, null);

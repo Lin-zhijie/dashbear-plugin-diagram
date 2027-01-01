@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { diagramTarget } from "../core/diagram-link.js";
 import fs from "node:fs/promises";
 import { z } from "zod";
 import {
@@ -646,6 +647,35 @@ export async function library(
       if (idx < 0) throw Error("分组不存在 " + name);
       groups.splice(idx, 1);
     }
+    if (action === "object.preview") {
+      const target = diagramTarget(input);
+      if (!target) return { preview: null };
+      const { key, variant } = target;
+      const { record, actual, engine } = await state(key);
+      if (!record || !actual || engine !== "drawio") return { preview: null };
+      // 变体和主图分别记账，只读取目标图的导出记录。
+      const folder = variant ? ["variants", segment(variant)] : [];
+      const xml = variant ? await read(await item(key, "variants", variant + ".drawio")) : null;
+      if (variant && !xml) return { preview: null };
+      const digest = xml ? hash(xml) : actual;
+      const formats = variant
+        ? z.object({ renderedFormats: z.record(z.string(), z.string()) })
+            .safeParse((record.variantRenders as Record<string, unknown> | undefined)?.[variant]).data?.renderedFormats
+        : record.renderedFormats;
+      for (const [file, stamp] of [
+        ["exports/figure.svg", formats?.svg],
+        ["thumb.png", formats?.png],
+        ["preview.png", variant ? undefined : record.previewFromSha256],
+      ] as const) {
+        if (stamp !== digest || !await fileExists(await item(key, ...folder, ...file.split("/")))) continue;
+        return { preview: {
+          kind: "image",
+          title: [record.title || key, variant && "变体 " + variant].filter(Boolean).join(" · "),
+          path: ["diagrams/items", key, ...folder, file].join("/"),
+        } };
+      }
+      return { preview: null };
+    }
     if (action === "object.workspace") {
       const fromPath = input.path ? keyFromWorkspacePath(input.path) : undefined;
       if (fromPath && key && fromPath !== key)
@@ -864,7 +894,7 @@ export async function library(
       };
     }
     if (
-      ["list", "find", "overview.summary", "object.preview", "check", "show"].includes(action)
+      ["list", "find", "overview.summary", "check", "show"].includes(action)
     ) {
       const rows = await list();
       const distribution = Object.fromEntries(
@@ -887,25 +917,6 @@ export async function library(
             },
           ],
         };
-      if (action === "object.preview") {
-        const target = rows.find((r) => r.key === key);
-        if (!target) return { preview: null };
-        const candidates = [
-          !target.missing.includes("exports/figure.svg") ? "exports/figure.svg" : null,
-          target.previewFile,
-          !target.missing.includes("thumb.png") ? "thumb.png" : null,
-        ].filter((v): v is string => !!v);
-        const rel = candidates[0] ? `diagrams/items/${target.key}/${candidates[0]}` : null;
-        if (!rel) return { preview: null };
-        return {
-          preview: {
-            kind: "image",
-            title: target.title || target.key,
-            subtitle: [target.diagramType, target.note].filter(Boolean).join(" · ") || undefined,
-            path: rel,
-          },
-        };
-      }
       const items = rows.filter(
         (r) =>
           (!key || key === r.key) &&

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { diagramTarget } from "../core/diagram-link";
 import { createRoot } from "react-dom/client";
 import {
   Archive,
@@ -47,7 +48,6 @@ import {
   isInspectorPanel,
   labels,
   listBacklinks,
-  objectKey,
   profileLabels,
   profileToDiagramType,
   ready,
@@ -293,7 +293,8 @@ function App() {
   }
 
   const [request, setRequest] = useState<OpenObject>();
-  const [verifiedVariant, setVerifiedVariant] = useState<OpenObject>();
+  const [verified, setVerified] = useState<{ request: OpenObject; variants: string[] }>();
+  const [opening, setOpening] = useState<{ request: OpenObject; key: string; variant: string; variants?: string[] }>();
   useEffect(() => {
     setRequest(firstObject());
     void run(refresh);
@@ -612,7 +613,7 @@ function App() {
     if (!current) return;
     const state = inspector?.key === current.key ? inspector : undefined;
     reportPage(current, state?.dirty ? "信息尚未保存，仅引用已保存版本" : undefined, state?.dirty, undefined,
-      state?.variant ? variantLocation(state.variant, state.comparing) : "图示详情");
+      state?.variant ? variantLocation(state.variant, state.comparing) : "图示详情", state?.variant);
   }, [dockedInspector, draft, current, version, inspector]);
 
   useEffect(() => {
@@ -665,19 +666,19 @@ function App() {
     if (running.current || refreshPending.current) return;
     if (loadFailed) return fail("画廊加载失败");
     if (!version || busy) return;
-    const id = objectKey(request);
+    const target = diagramTarget(request);
+    if (!target) return fail("图示链接不匹配，或不支持指定的页码与锚点");
+    const { key: id, variant } = target;
     const matches = rows.filter((r) => r.key === id);
     if (!id || matches.length !== 1 || !matches[0].actualSha256)
       return fail("找不到唯一的已保存图示，请检查图键和路径");
-    const variant = request.path
-      ?.replaceAll("\\", "/")
-      .match(/\/variants\/([^/]+)\.drawio$/)?.[1];
-    if (variant && request !== verifiedVariant) {
+    if (variant && dockedInspector) return fail("旧版检视器无法直接定位变体，请在图示详情中选择");
+    if (variant && request !== verified?.request) {
       let live = true;
       void invoke<{ variants: string[] }>("variant.list", { key: id })
         .then(({ variants }) => {
           if (!live) return;
-          if (variants.includes(variant)) setVerifiedVariant(request);
+          if (variants.includes(variant)) setVerified({ request, variants });
           else fail("图示变体不存在");
         })
         .catch(() => {
@@ -693,11 +694,16 @@ function App() {
       openDetail(id);
       return;
     }
-    reportOpen(request, current.key);
-    setRequest(undefined);
+    if (dockedInspector) {
+      reportOpen(request, current.key);
+      setRequest(undefined);
+    } else {
+      setOpening({ request, key: id, variant, variants: variant ? verified?.variants : undefined });
+    }
   }, [
     request,
-    verifiedVariant,
+    verified,
+    dockedInspector,
     current,
     draft,
     modal,
@@ -1789,6 +1795,12 @@ function App() {
               locked={detailLocked}
               version={version}
               visible={!!current}
+              opening={opening && opening.request === request && opening.key === current?.key ? opening : undefined}
+              onLocated={() => {
+                if (request) reportOpen(request, selected.key);
+                setRequest(undefined);
+                setOpening(undefined);
+              }}
               run={run}
               edit={() => edit(selected.key)}
               onExport={(variant) => setExportTarget({ row: selected, variant })}

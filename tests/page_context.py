@@ -49,7 +49,10 @@ def open_host(context, url, root, docked=False):
       if(event==="inspector-action") emit(event,payload);
       if(method==="host.listPluginBacklinks") reply({type:"res",reqId,ok:true,result:{items:[]}});
       if(type==="event" && event==="page-context") reports.push(payload);
-      if(type==="event" && event==="open-object-result") results.push({...payload,visible:reports.at(-1)?.key});
+      if(type==="event" && event==="open-object-result") {
+        window.atReceipt=reports.at(-1);
+        results.push({...payload,visible:reports.at(-1)?.key});
+      }
       if(method==="invoke"){
         if(params.action==="diagram.gallery") detail ? inspectorReads++ : galleryReads++;
         if(detail && params.action==="diagram.gallery" && window.failNextRead){
@@ -204,6 +207,8 @@ def verify_page(context, url, root, cli, file, out):
         wait('results.at(-1)?.requestId==="conflict" && results.at(-1).ok===false')
         host.evaluate('emit("open-object",{requestId:"absent",path:"diagrams/items/fig1/variants/missing.drawio"})')
         wait('results.at(-1)?.requestId==="absent" && !results.at(-1).ok')
+        host.evaluate('emit("open-object",{requestId:"anchor",key:"fig1",anchor:"unknown"})')
+        wait('results.at(-1)?.requestId==="anchor" && !results.at(-1).ok')
         host.evaluate('emit("open-object",{requestId:"same",key:"fig1"})')
         wait('results.at(-1)?.requestId==="same" && results.at(-1).ok')
         expect(details).to_have_attribute("aria-selected", "true")
@@ -304,8 +309,18 @@ def verify_page(context, url, root, cli, file, out):
         wait('reports.at(-1)?.title==="最近图示"')
         expect(plugin.locator("main")).to_be_visible()
         expect(panel).to_be_hidden()
-        host.evaluate('emit("open-object",{path:"diagrams/items/fig1/variants/fresh.drawio"})')
-        wait('reports.at(-1)?.key==="fig1"')
+        for name in ("fresh", "old", "fresh"):
+            path = f"diagrams/items/fig1/variants/{name}.drawio"
+            host.evaluate('path=>emit("open-object",{requestId:path,path})', path)
+            host.wait_for_function('path=>results.at(-1)?.requestId===path', arg=path)
+            assert host.evaluate('results.at(-1).ok && atReceipt.path') == path
+            assert host.evaluate('atReceipt.location') == "变体 " + name
+            assert not host.evaluate('atReceipt.revision')
+            expect(plugin.locator(".variant-item:has(input:checked) span[title]")).to_have_attribute("title", name)
+        host.evaluate('emit("open-object",{requestId:"main",key:"fig1"})')
+        wait('results.at(-1)?.requestId==="main" && results.at(-1).ok')
+        assert host.evaluate('atReceipt.path') == "diagrams/items/fig1/diagram.drawio"
+        expect(plugin.locator(".variant-item input:checked")).to_have_count(0)
         plugin.get_by_label("标题", exact=True).fill("本地临时标题")
         wait("reports.at(-1)?.dirty")
         categories.click()

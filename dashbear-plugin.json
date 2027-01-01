@@ -3,7 +3,7 @@
   "id": "diagram",
   "displayName": "绘图",
   "standaloneName": "绘图",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "论文结构图与流程图工作台，管理可编辑源图、变体和视觉体检。",
   "workspaceDir": "diagrams",
   "expert": {

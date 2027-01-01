@@ -385,15 +385,19 @@ export function createDashBearPlugin(
             .parse(payload ?? {});
           return showReview(scope.workspaceRoot, parsed.key);
         }
+        case "object.preview":
         case "object.workspace": {
           const parsed = z
             .strictObject({
               kind: z.literal("diagram").optional(),
               key: z.string().trim().min(1).optional(),
               path: z.string().trim().min(1).optional(),
+              ...(action === "object.preview" ? {
+                page: z.number().optional(), anchor: z.string().optional(),
+              } : {}),
             })
             .parse(payload ?? {});
-          return library(scope.workspaceRoot, "object.workspace", parsed);
+          return library(scope.workspaceRoot, action, parsed);
         }
         case "object.workspaces": {
           const parsed = z

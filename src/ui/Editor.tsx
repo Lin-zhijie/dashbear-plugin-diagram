@@ -235,6 +235,7 @@ export function Editor({
         comparing.current !== undefined
           ? variantLocation(comparing.current, true)
           : inspector.current?.location(unsaved) ?? "画布",
+        comparing.current,
       );
     }
     refreshLocation.current = report;

@@ -1,4 +1,5 @@
 import { connectSideRail } from "@dashbear/ui-tokens/side-rail";
+import { diagramPath } from "../core/diagram-link";
 
 // 桌面父窗口是唯一的宿主 RPC 对端。内层编辑器只走自己的 JSON 消息通道。
 const params = new URLSearchParams(location.search);
@@ -45,24 +46,13 @@ export type OpenObject = {
   path?: string;
   kind?: string;
   page?: number;
+  anchor?: string;
 };
 let initialObject: OpenObject | undefined;
 let mounted = false;
 export function firstObject() {
   mounted = true;
   return initialObject;
-}
-export function objectKey(payload: OpenObject) {
-  if (payload.kind !== undefined && payload.kind !== "diagram") return;
-  if (payload.page !== undefined) return;
-  if (payload.path !== undefined) {
-    if (typeof payload.path !== "string") return;
-    const asset = payload.path.replaceAll("\\", "/");
-    const key = /^diagrams\/items\/([^/]+)\/(?:diagram\.drawio|variants\/[^/]+\.drawio)$/.exec(asset)?.[1];
-    if (!key || (payload.key !== undefined && payload.key !== key)) return;
-    return key;
-  }
-  return typeof payload.key === "string" ? payload.key : undefined;
 }
 export function reportOpen(request: OpenObject, key?: string, error?: string) {
   if (!embedded || !request.requestId) return;
@@ -98,6 +88,7 @@ export function reportPage(
   dirty = false,
   selection?: string,
   location = "图示详情",
+  variant?: string,
 ) {
   if (!embedded || !hostOrigin) return;
   const payload = row
@@ -105,10 +96,8 @@ export function reportPage(
         key: row.key,
         title: !row.actualSha256 ? "未保存图示" : /(:\/\/|www\.|@|\\|[\x00-\x1f])/i.test(row.title) ? "图示" : row.title.slice(0, 160),
         location: location.slice(0, 80),
-        path: row.actualSha256
-          ? `diagrams/items/${row.key}/diagram.drawio`
-          : undefined,
-        revision: row.actualSha256,
+        path: row.actualSha256 ? diagramPath(row.key, variant) : undefined,
+        revision: variant ? undefined : row.actualSha256,
         dirty,
         detail,
         selection: dirty ? undefined : selection,
