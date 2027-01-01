@@ -2,6 +2,10 @@
 
 论文配图常同时有 AI 草案、作者改过的源图和投稿导出件。绘图插件为作者与 Agent 保留一份可编辑的 draw.io XML 源图，并让候选图、元数据与检查结果能够接续使用。本文介绍独立安装、双模接入与源图保护。具体构图技巧放在 [guidance](guidance/)。在画廊中选择图示即可编辑源图、查看体检和更新投稿件。
 
+## 个人设置
+
+用户数据根目录默认为 `~/.dashbear`。启动前可通过 `DASHBEAR_HOME` 切换，已有文件不会自动搬移。个人指导保存在用户数据根目录下的 `guidance-overrides/diagram.json`。可用 `DASHBEAR_DIAGRAM_GUIDANCE_OVERRIDES_PATH` 单独指定文件。个人样板库位于根目录下的 `diagram-patterns/`，可用 `DASHBEAR_DIAGRAM_PATTERNS_DIR` 单独指定。课题的 `.dashbear/diagram-patterns/` 仍优先。图片打包临时文件使用根目录下的 `tmp/`。
+
 ## 从一张图开始
 
 画廊右侧的「分类」和「图示详情」共用一个面板。单击卡片查看详情，双击进入编辑器。点「分类」可继续筛选，点右上角的 × 收起面板，再用工具栏最右侧的按钮展开。手动保存和自动保存都会更新画廊与详情预览。原有导出件保持不变。需要投稿文件时，点「导出」，勾选 SVG、PDF 或 PNG 后确认，可以一次选择多种格式。
@@ -69,7 +73,7 @@ flowchart TD
   R -->|按摘要核对后发布| F
 ```
 
-宿主按清单生成 L1 受管入口。仅注册 diagram_get_guidance，默认 bootstrap 返回 L2 哲学、目录及 L3 instructions。按 entryId 读取具体方法和剧本。L4 由操作结果中的 next 提供。指导中心用 getGuidanceSnapshot 显示 Root，guidance.getSnapshot、guidance.saveEntry、guidance.resetEntry 读写同一份个人经验。个人哲学传 isBootstrapPhilosophy，条目传 entryId，新条目传标题与正文。默认覆写文件是 ~/.dashbear/guidance-overrides/diagram.json，环境变量 DASHBEAR_DIAGRAM_GUIDANCE_OVERRIDES_PATH 可指定隔离路径。保存前校验哲学和索引分别不超过 2500、2000 个 JavaScript 字符串长度单位。
+宿主按清单生成 L1 受管入口。仅注册 diagram_get_guidance，默认 bootstrap 返回 L2 哲学、目录及 L3 instructions。按 entryId 读取具体方法和剧本。L4 由操作结果中的 next 提供。指导中心用 getGuidanceSnapshot 显示 Root，guidance.getSnapshot、guidance.saveEntry、guidance.resetEntry 读写同一份个人经验。个人哲学传 isBootstrapPhilosophy，条目传 entryId，新条目传标题与正文。保存前校验哲学和索引分别不超过 2500、2000 个 JavaScript 字符串长度单位。
 
 嵌入模式使用 dashbear-plugin-bridge/v1，校验父窗口、协议与 instanceId，ready 后接收 init，再通过 invoke 调用。独立模式 GET /health 或 /api/state，POST /api/workspace 切换绝对路径，POST /api/bridge/invoke 传 workspaceRoot、action、payload。仅接受当前工作区的请求，独立端没有 MCP。仅在可信本机使用，本机非浏览器进程仍可发送无 Origin 请求。
 

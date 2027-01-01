@@ -1,5 +1,5 @@
 import path from "node:path";
-import os from "node:os";
+import { guidancePath } from "@dashbear/user-data";
 import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -158,14 +158,7 @@ const ids = topics.map((t) => t[0]);
 export class Guidance {
   constructor(
     private mode: PluginMode = "embedded",
-    private overridePath = process.env
-      .DASHBEAR_DIAGRAM_GUIDANCE_OVERRIDES_PATH ??
-      path.join(
-        os.homedir(),
-        ".dashbear",
-        "guidance-overrides",
-        "diagram.json",
-      ),
+    private overridePath = guidancePath("diagram"),
     private expert = false,
   ) {}
   private async file() {

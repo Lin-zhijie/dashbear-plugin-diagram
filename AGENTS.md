@@ -23,6 +23,12 @@
 
 本插件的后续研发、目录演进、桥接动作、双轴产物工作区、AI 引导与 UI 改造，**必须遵循**主仓维护的权威规范：[`../../dashbear-research/docs-internal/插件研发规范.md`](../../dashbear-research/docs-internal/插件研发规范.md)。如在开发过程中确立了新的通用插件约束、接口约定或目录规范，**必须同步补充回写到《插件研发规范》**。
 
+## 用户数据目录
+
+嵌入版与独立版统一通过 `@dashbear/user-data` 解析用户目录，默认 `~/.dashbear`，遵循 `DASHBEAR_HOME` 和开发环境隔离。不得另拼主目录、AppData 或系统临时目录。保留已有文件名和显式覆盖，不改动用户登录资料。测试须隔离默认、自定义和开发目录。
+
+个人指导保存在用户数据根目录下的 `guidance-overrides/diagram.json`。可用 `DASHBEAR_DIAGRAM_GUIDANCE_OVERRIDES_PATH` 单独指定文件。个人样板库位于根目录下的 `diagram-patterns/`，可用 `DASHBEAR_DIAGRAM_PATTERNS_DIR` 单独指定。课题的 `.dashbear/diagram-patterns/` 仍优先。图片打包临时文件使用根目录下的 `tmp/`。
+
 ## 版本约定
 
 DashBear 主程序与所有插件统一使用 `0.1.x`。本轮重新编号，主程序、文献台、绘图台和新闻台均从 `0.1.1` 开始。后续各仓按需只递增最后一位，暂不提升主版本或次版本。历史 `0.2.x`、`0.3.x` 编号不作为新系列的升级目标。

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
-import os from "node:os";
+import { tempDir } from "@dashbear/user-data";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomic, json, read, segment, within } from "../core/storage.js";
@@ -181,7 +181,7 @@ export async function packEmbedImage(
   let converted = false;
 
   if (!dims || pngBuf.length > maxBytes || (maxWidth > 0 && dims.widthPx > maxWidth)) {
-    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "dashbear-pack-"));
+    const tmpDir = await fs.mkdtemp(path.join(tempDir(), "dashbear-pack-"));
     const tmpOut = path.join(tmpDir, "packed.png");
     try {
       await runPythonHelper([

@@ -1,5 +1,5 @@
 import fs from "node:fs/promises";
-import os from "node:os";
+import { homeDir } from "@dashbear/user-data";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -189,7 +189,7 @@ function builtinPatternsRoot(): string {
 function defaultUserPatternsRoot(): string {
   return (
     process.env.DASHBEAR_DIAGRAM_PATTERNS_DIR ||
-    path.join(os.homedir(), ".dashbear", "diagram-patterns")
+    path.join(homeDir(), "diagram-patterns")
   );
 }
 
