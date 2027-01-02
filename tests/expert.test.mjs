@@ -51,10 +51,11 @@ test("专家资料、预览和工具使用相同的领域指导", async t => {
     scopedCatalog(true).commands.map((row) => row.command),
   );
   assert.ok(!boot.cli.commands.includes("doctor"));
-  assert.match(boot.cli.help, /^node "\$(env:)?DASHBEAR_EXPERT_CLI" --help --json$/);
+  assert.equal(boot.cli.help, "dashbear plugin diagram --help --json");
   assert.match(boot.cli.hint, /配套/);
   assert.deepEqual(
     JSON.parse(cli(root, ["guide", "bootstrap"], {
+      DASHBEAR_CLI_PREFIX: "dashbear plugin diagram",
       DASHBEAR_EXPERT_CLI: fileURLToPath(new URL("../dist/cli/main.js", import.meta.url)),
     }).text).cli,
     boot.cli,

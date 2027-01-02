@@ -1249,7 +1249,7 @@ function inspect(
       metric: `${Math.round(Math.max(...embeddedImgOversize.map((x) => x.bytes)) / 1024)}KB`,
       threshold: "≤ 1843KB (1.8MB)",
       message: `${embeddedImgOversize.length} 张内嵌图片超过 1.8 MB 上限，易拖慢编辑器与导出渲染。`,
-      suggestion: "使用 dashbear-diagram asset embed-pack 压缩至 < 1.8 MB 后重新嵌入。",
+      suggestion: "使用 asset embed-pack 压缩至 < 1.8 MB 后重新嵌入。",
     });
   }
   if (embeddedImgLowDpi.length) {
@@ -1261,7 +1261,7 @@ function inspect(
       metric: `${Math.min(...embeddedImgLowDpi.map((x) => x.dpi))} DPI`,
       threshold: "≥ 150 DPI（建议 300 DPI）",
       message: `${embeddedImgLowDpi.length} 张内嵌图片在 ${targetWidthMm}mm 栏宽下有效印刷分辨率低于 150 DPI，放大后可能发虚。`,
-      suggestion: "使用 dashbear-diagram asset crop-pdf --dpi 300 重新提取高分原图。",
+      suggestion: "使用 asset crop-pdf --dpi 300 重新提取高分原图。",
     });
   }
   if (dangling.length) {

@@ -467,7 +467,7 @@ export function checkGuidance(texts: string[], table = catalog) {
   const found = new Set<string>();
   for (const text of texts)
     for (const m of text.matchAll(
-      /\bdashbear-diagram[ \t]+([a-z][\w-]*)(?:[ \t]+([a-z][\w-]*))?/g,
+      /\b(?:dashbear-diagram|dashbear plugin diagram)[ \t]+([a-z][\w-]*)(?:[ \t]+([a-z][\w-]*))?/g,
     )) {
       found.add(groups.has(m[1]) && m[2] ? m[1] + " " + m[2] : m[1]);
     }

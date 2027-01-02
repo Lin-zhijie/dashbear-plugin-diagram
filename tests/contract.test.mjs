@@ -45,10 +45,11 @@ test("SDK 实例、唯一引导工具及 L2 字符上限", async (t) => {
     cli.commands,
     catalog.commands.map((row) => row.command),
   );
-  assert.match(cli.help, /^node '.+[\\/]cli[\\/]main\.js' --help --json$/);
+  assert.equal(cli.help, "dashbear plugin diagram --help --json");
   assert.match(cli.hint, /--help --json/);
   assert.match(cli.hint, /schema/);
   assert.match(cli.hint, /配套/);
+  assert.match(cli.hint, /dashbear tool diagram_get_guidance -.*标准输入/);
   assert.deepEqual(Object.keys(cli), ["commands", "help", "hint"]);
   const outputSpec = registered[0][1].outputSchema;
   assert.ok(outputSpec);
@@ -62,7 +63,19 @@ test("SDK 实例、唯一引导工具及 L2 字符上限", async (t) => {
   assert.deepEqual(parsed.value.cli, cli);
   for (const mode of ["standalone", "embedded"]) {
     const guide = await new Guidance(mode, overridePath).query({});
-    assert.deepEqual(guide, answer.structuredContent);
+    if (mode === "embedded") {
+      assert.deepEqual(guide, answer.structuredContent);
+    } else {
+      assert.match(guide.cli.help, /^node '.+[\\/]cli[\\/]main\.js' --help --json$/);
+      assert.deepEqual(guide.cli.commands, cli.commands);
+      const asHost = (text) => text.replaceAll("dashbear-diagram ", "dashbear plugin diagram ");
+      assert.deepEqual({
+        ...guide, cli, philosophy: asHost(guide.philosophy),
+        instructions: [...guide.instructions.map(asHost), answer.structuredContent.instructions.at(-1)],
+      }, answer.structuredContent);
+      assert.match(answer.structuredContent.instructions.at(-1), /research_get_topic/);
+      assert.doesNotMatch(JSON.stringify(guide), /diagram_get_guidance|research_get_topic|dashbear tool/);
+    }
     t.diagnostic(
       mode +
         " philosophy=" +
@@ -186,7 +199,7 @@ test("doctor 对真实引导自检并识别虚构命令", async (t) => {
   assert.ok(d.catalogMatches);
   assert.ok(d.guidance.checked >= 5);
   assert.deepEqual(
-    checkGuidance(["dashbear-diagram variant lost --key hi"]).missing,
+    checkGuidance(["dashbear plugin diagram variant lost --key hi"]).missing,
     ["variant lost"],
   );
   await g.edit({ title: "不存在", content: "dashbear-diagram bogus" });

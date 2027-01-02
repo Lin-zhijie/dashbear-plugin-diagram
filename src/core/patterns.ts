@@ -426,7 +426,7 @@ export async function getPattern(
   const found = catalog.patterns.find((p) => p.id === cleanId);
   if (!found) {
     throw Error(
-      `未找到样板 ${cleanId}。请先运行 dashbear-diagram pattern list --json 查看可用样板 ID。`,
+      `未找到样板 ${cleanId}。请先运行 pattern list --json 查看可用样板 ID。`,
     );
   }
   const prompt =

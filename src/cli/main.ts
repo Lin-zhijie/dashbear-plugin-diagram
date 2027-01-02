@@ -34,6 +34,7 @@ import {
   type RecordReviewInput,
 } from "../application/review.js";
 import { doctor } from "../application/runtime.js";
+import { cliPrefix, hostCommands, hostPrefix } from "./prefix.js";
 import { parseArgs, scopedCatalog, schemaFor } from "./catalog.js";
 
 function inside(parent: string, file: string) {
@@ -163,7 +164,10 @@ async function main(argv: string[]) {
       throw Error("会话中请使用 guide bootstrap 核对方法");
   }
   if (flags.help) {
-    const table = scopedCatalog(expert);
+    const scoped = scopedCatalog(expert);
+    const table = cliPrefix === hostPrefix
+      ? { ...scoped, commands: scoped.commands.map((row) => ({ ...row, examples: row.examples.map(hostCommands) })) }
+      : scoped;
     const rows =
       argv[0]?.startsWith("--") || !argv.length
         ? table.commands
@@ -177,7 +181,7 @@ async function main(argv: string[]) {
     }
     return { help, catalog: table };
   }
-  const provider = new Guidance("standalone", undefined, expert);
+  const provider = new Guidance(cliPrefix === hostPrefix ? "embedded" : "standalone", undefined, expert);
   if (command === "schema") return schemaFor(String(flags.command));
   if (command === "doctor") {
     const result = await doctor(provider);

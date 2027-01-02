@@ -1,3 +1,4 @@
+import { cliPrefix } from "../cli/prefix.js";
 import type { checkXml, CheckIssue } from "../core/diagram-check.js";
 
 // 提示仅给一个最相关动作，参数使用当前真实工作区。命令可在 PowerShell 中粘贴。
@@ -48,7 +49,7 @@ export function nextFor(
   groups: string[],
   availableGroups: string[] = [],
 ) {
-  const prefix = "dashbear-diagram ",
+  const prefix = cliPrefix + " ",
     args = " --key " + quote(key) + " --root " + quote(root);
   const topIssue = check.issues.find(
     (i) => i.severity === "error" || i.severity === "warn",
@@ -72,7 +73,7 @@ export function protectedNext(
   file = "candidate.drawio",
 ) {
   return (
-    "dashbear-diagram update --key " +
+    cliPrefix + " update --key " +
     quote(key) +
     " --root " +
     quote(root) +

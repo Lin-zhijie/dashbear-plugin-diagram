@@ -1,3 +1,4 @@
+import { cliPrefix } from "../cli/prefix.js";
 import { createHash } from "node:crypto";
 import { diagramTarget } from "../core/diagram-link.js";
 import fs from "node:fs/promises";
@@ -529,7 +530,7 @@ export async function library(
             tip = nextFor(root, row.key, xmlCheck, [...missing, ...stale], row.groups, manual);
           } catch (e) {
             check = { valid: false, gate: "fail" as const, error: (e as Error).message };
-            tip = { next: "dashbear-diagram guide entry general-primitives-and-craft" };
+            tip = { next: cliPrefix + " guide entry general-primitives-and-craft" };
           }
         }
         let lastCheckAt = row.lastCheckAt;

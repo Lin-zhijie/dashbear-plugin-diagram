@@ -1,3 +1,4 @@
+import { cliPrefix } from "../cli/prefix.js";
 import { z } from "zod";
 import { atomic, hash, json, locked, read, segment, within } from "../core/storage.js";
 
@@ -178,7 +179,7 @@ export async function showReview(root: string, keyRaw: string) {
     return {
       key,
       exists: false,
-      message: "尚无视觉评审记录，请渲染后执行 dashbear-diagram review record",
+      message: `尚无视觉评审记录，请渲染后执行 ${cliPrefix} review record`,
     };
   }
   return {

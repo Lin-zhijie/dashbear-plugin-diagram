@@ -32,7 +32,19 @@ npm start -- --root D:\papers\study
 
 工作区应为已有目录。独立服务默认在 http://127.0.0.1:46210 提供工作台，打开地址后点击顶部目录切换课题，选择「新建图示」或「编辑」。空工作区也可直接创建示例或导入未压缩的 .drawio 副本。筛选、检视与主题接入见[绘图界面](src/ui/README.md)。使用 DashBear 桌面端时，在插件管理中添加本仓根目录并启用「绘图」，从会话右栏的新标签页打开「绘图」。安装脚本在本仓装依赖并构建，不改全局配置。清单的 ui.mode 与 ui.type 同为 iframe，以满足宿主发现契约。修改已装载的代码、清单或启用配置后要重新装载对应进程。
 
-业务 CLI 的包入口为 dashbear-diagram。未安装到 PATH 时，可在仓库内用下面的 PowerShell 会话函数，或将命令名替换为 node dist/cli/main.js。示例假设已有未压缩的 main.drawio 与 branch.drawio。
+启用绘图插件后，外部 AI 只需能通过 `dashbear` 连接本机内核，无需配置 MCP 客户端。工作台专家使用相同的命令，可用工具以各自的 `dashbear list --json` 为准。若列表包含 `diagram_get_guidance`，可在 PowerShell 中读取启动指导。
+
+```powershell
+dashbear list --json
+dashbear schema diagram_get_guidance --json
+'{"category":"bootstrap"}' | dashbear tool diagram_get_guidance -
+```
+
+末尾的 `-` 表示从标准输入读取一个 JSON 对象。已连接 MCP 的客户端也可直接调用同名工具。
+
+挂载后使用 `dashbear plugin diagram --help --json` 查看命令目录，用 `dashbear plugin diagram schema variant add --json` 核对参数。以下独立命令也可将前缀 `dashbear-diagram` 换成 `dashbear plugin diagram`。
+
+独立运行或使用旧脚本时，业务 CLI 的包入口为 dashbear-diagram。未安装到 PATH 时，可在仓库内用下面的 PowerShell 会话函数，或将命令名替换为 node dist/cli/main.js。示例假设已有未压缩的 main.drawio 与 branch.drawio。
 
 ```powershell
 function dashbear-diagram { node dist/cli/main.js @args }
@@ -61,7 +73,7 @@ flowchart TD
   S[独立本机 HTTP] --> U
   U -->|同源消息| E[本地 draw.io 编辑器]
   U -->|invoke| P[插件工厂与动作桥]
-  M[MCP 引导入口] --> G[经验与个人覆写]
+  M[指导工具（MCP 或命令行）] --> G[经验与个人覆写]
   P --> G
   C[Zod 命令目录与 CLI] --> G
   P --> L[图示库]
